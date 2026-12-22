@@ -8297,17 +8297,8 @@
   "Group: %s": {
     "value": "分组：%s"
   },
-  "Nodes in group: %d": {
-    "value": "分组中的节点数：%d"
-  },
   "Testing…": {
     "value": "测试中…"
-  },
-  "Start stages 1–5": {
-    "value": "开始第 1–5 阶段"
-  },
-  "Connect VPN and select a group with nodes first.": {
-    "value": "请先连接 VPN，并选择一个包含节点的分组。"
   },
   "Starting stages 1–5…": {
     "value": "正在启动第 1–5 阶段…"
@@ -8372,9 +8363,6 @@
   "VPN/TUN test %d/%d: %s": {
     "value": "VPN/TUN 测试 %d/%d：%s"
   },
-  "VPN route or selected node changed; final stage aborted.": {
-    "value": "VPN 路由或所选节点发生变化，最终阶段已中止。"
-  },
   "Final VPN/TUN stage stopped: %s": {
     "value": "最终 VPN/TUN 阶段已停止：%s"
   },
@@ -8396,17 +8384,11 @@
   "%d/%d · %s · %s": {
     "value": "%d/%d · %s · %s"
   },
-  "%s · %s": {
-    "value": "%s · %s"
-  },
   "External test sources": {
     "value": "外部测速订阅源"
   },
   "No external test sources yet.": {
     "value": "尚未添加外部测速订阅源。"
-  },
-  "Candidate config active; finish Stage 6 or restore the original VPN config.": {
-    "value": "候选配置已启用；请完成第六阶段，或恢复原 VPN 配置。"
   },
   "Original VPN config restored.": {
     "value": "已恢复原 VPN 配置。"
@@ -8419,5 +8401,50 @@
   },
   "https://…": {
     "value": "https://…"
+  },
+  "%d%%": {
+    "value": "%d%%"
+  },
+  "Activate candidates for Stage 6 TUN test": {
+    "value": "Activate candidates for Stage 6 TUN test"
+  },
+  "Candidate config active. Continue to Stage 6.": {
+    "value": "Candidate config active. Continue to Stage 6."
+  },
+  "Completed nodes: %d": {
+    "value": "Completed nodes: %d"
+  },
+  "Current group nodes: %d (independent candidates are loaded from selected sources)": {
+    "value": "Current group nodes: %d (independent candidates are loaded from selected sources)"
+  },
+  "Currently testing: %s · %s": {
+    "value": "Currently testing: %s · %s"
+  },
+  "Node %d / %d": {
+    "value": "Node %d / %d"
+  },
+  "Node egress verification failed; continuing.": {
+    "value": "Node egress verification failed; continuing."
+  },
+  "Node failed egress verification; continuing with the next node.": {
+    "value": "Node failed egress verification; continuing with the next node."
+  },
+  "Stage 6 activation failed: %s": {
+    "value": "Stage 6 activation failed: %s"
+  },
+  "Stages 1–5 complete. Candidate config is ready for Stage 6.": {
+    "value": "Stages 1–5 complete. Candidate config is ready for Stage 6."
+  },
+  "Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6.": {
+    "value": "Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6."
+  },
+  "Start stages 1–5 (VPN not required)": {
+    "value": "Start stages 1–5 (VPN not required)"
+  },
+  "TUN download %d/%d: %s": {
+    "value": "TUN download %d/%d: %s"
+  },
+  "VPN route changed; final stage aborted.": {
+    "value": "VPN route changed; final stage aborted."
   }
 }
