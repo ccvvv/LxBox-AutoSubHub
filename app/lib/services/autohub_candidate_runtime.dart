@@ -130,7 +130,7 @@ class AutoHubCandidateRuntime {
         // Reloading the live config must not leave the visible VPN selector on
         // a different member. Worker selectors are hidden groups; restore the
         // user's original group/member once, before any worker starts.
-        if (tunnelWasUp && group != null) {
+        if (group != null) {
           if (!availableGroups.contains(group)) {
             await restore();
             throw StateError('The candidate config did not retain the original VPN group.');
@@ -138,7 +138,7 @@ class AutoHubCandidateRuntime {
           if (home.state.selectedGroup != group) {
             home.setSelectedGroup(group);
           }
-          if (originalNode != null) {
+          if (tunnelWasUp && originalNode != null) {
             var originalGroupState = await _probeChannel.getGroup(group);
             if (originalGroupState?.selected != originalNode) {
               final restored = await _probeChannel.selectOutbound(group, originalNode);
@@ -262,10 +262,11 @@ class AutoHubCandidateRuntime {
     final home = _home;
     final group = _originalGroup;
     final node = _originalNode;
+    if (home != null && group != null &&
+        home.state.selectedGroup != group) {
+      home.setSelectedGroup(group);
+    }
     if (home != null && _originalTunnelWasUp && group != null) {
-      if (home.state.selectedGroup != group) {
-        home.setSelectedGroup(group);
-      }
       final deadline = DateTime.now().add(const Duration(seconds: 15));
       while (DateTime.now().isBefore(deadline) &&
           (home.state.selectedGroup != group ||
