@@ -339,7 +339,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(
-          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download through each tested candidate. VPN permission is requested only when Stage 6 starts. Results stay on this phone; no receipt upload or subscription modification."),
+          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → Stage 6 worker download. Stage 6 uses up to 10 independent loopback proxy workers in the isolated sing-box core; it does not request VPN permission or switch the live VPN selector. Results stay on this phone; no receipt upload or subscription modification."),
         ),
         const SizedBox(height: 12),
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
@@ -404,7 +404,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         ),
         if (_tunResults.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(getLocalText.s("VPN/TUN results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
+          Text(getLocalText.s("Stage 6 worker results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
           for (final result in _tunResults)
             ListTile(
               dense: true,
