@@ -105,9 +105,8 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
   Future<void> _run() async {
     final initialState = widget.homeController.state;
-    // Stages 1–6 all use the same isolated probe core. Stage 6 assigns each
-    // worker a private selector and loopback proxy inbound; it never switches
-    // the user's live VPN selector or starts another Android VPN.
+    // Stages 1–5 use the isolated probe core. Stage 6 temporarily installs
+    // the same candidate snapshot into the real Android VPNService/TUN core.
     final group = initialState.selectedGroup ?? 'autohub-candidate-pool';
 
     setState(() {
@@ -152,11 +151,10 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
           final handoffRunId = AutoHubProbeHandoff.instance.runId;
           final stage6Results = await _tunRunner.run(
+            home: widget.homeController,
             probeRunId: probe.runId,
             handoffRunId: handoffRunId,
             candidateTags: probe.tags,
-            workerPorts: probe.workerPorts,
-            workerSelectorTags: probe.workerSelectorTags,
             onProgress: (tag, index, total) {
               if (!mounted) return;
               setState(() {
@@ -189,13 +187,12 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
               if (!mounted) return;
               setState(() => _tunResults.add(result));
             },
-            onNodeProgress: (worker, tag, bytes, elapsedMs, speedBps) {
+            onNodeProgress: (tag, bytes, elapsedMs, speedBps) {
               if (!mounted) return;
               setState(() {
                 _activeTag = tag;
                 _status = getLocalText.s(
-                  "Stage 6 · Worker %d · %s · %d / %d bytes · %s",
-                  worker + 1,
+                  "Stage 6 · TUN · %s · %d / %d bytes · %s",
                   tag,
                   bytes,
                   5242880,
@@ -216,9 +213,9 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             ));
           }
 
-          // The probe core and immutable candidate snapshot stay alive between
-          // 1000-node batches. The next batch reuses the same worker selectors.
-          return probe.runId;
+          // Stage 6 restores the original VPN, then restarts the same
+          // immutable candidate snapshot for the next 1000-node batch.
+          return AutoHubCandidateRuntime.instance.activeProbeRunId;
         },
         onStageProgress: (stage, completed, stagePassed, failed, total) {
           if (!mounted) return;
@@ -339,7 +336,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(
-          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → Stage 6 worker download. Stage 6 uses up to 10 independent loopback proxy workers in the isolated sing-box core; it does not request VPN permission or switch the live VPN selector. Results stay on this phone; no receipt upload or subscription modification."),
+          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 temporarily installs the candidate config in the Android VPN core, selects each candidate, verifies the TUN egress IP, and downloads the complete 5 MiB payload within 10 seconds. The original VPN config and selected node are restored after each 1000-node batch. Results stay on this phone; no receipt upload or subscription modification."),
         ),
         const SizedBox(height: 12),
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
@@ -404,7 +401,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         ),
         if (_tunResults.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(getLocalText.s("Stage 6 worker results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
+          Text(getLocalText.s("Stage 6 real VPN/TUN results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
           for (final result in _tunResults)
             ListTile(
               dense: true,
