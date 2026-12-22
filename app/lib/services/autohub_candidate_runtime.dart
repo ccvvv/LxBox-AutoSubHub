@@ -106,8 +106,7 @@ class AutoHubCandidateRuntime {
     final group = selectedGroup == null || selectedGroup.isEmpty
         ? null
         : selectedGroup;
-    final originalNode =
-        tunnelWasUp && group != null ? home.state.activeInGroup : null;
+    final originalNode = group != null ? home.state.activeInGroup : null;
     final sessionId = 'autohub-tun-${DateTime.now().microsecondsSinceEpoch}';
     await _session.install(
       sessionId: sessionId,
@@ -138,7 +137,7 @@ class AutoHubCandidateRuntime {
           if (home.state.selectedGroup != group) {
             home.setSelectedGroup(group);
           }
-          if (tunnelWasUp && originalNode != null) {
+          if (originalNode != null) {
             var originalGroupState = await _probeChannel.getGroup(group);
             if (originalGroupState?.selected != originalNode) {
               final restored = await _probeChannel.selectOutbound(group, originalNode);
