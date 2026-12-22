@@ -1,5 +1,4 @@
 import '../vpn/cc_channel.dart';
-import '../vpn/cc_channel.dart' show CcChannel;
 import 'diagnostics/connection_test.dart';
 
 /// Stage 5: measure a bounded HTTP download through one explicit sing-box
