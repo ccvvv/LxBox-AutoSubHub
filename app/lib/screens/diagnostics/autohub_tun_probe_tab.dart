@@ -299,7 +299,28 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
         // exact outbound currently selected in sing-box, not a bypass/direct
         // route. A mismatch is an attribution failure, never a node-quality
         // verdict.
-        await _verifySelectedEgress(tag);
+        try {
+          await _verifySelectedEgress(tag);
+        } catch (error) {
+          // A mismatch belongs to this candidate only. Record it and keep
+          // processing the remaining nodes in the sequential batch.
+          if (mounted) {
+            setState(() {
+              _results.add(_TunProbeResult(
+                tag: tag,
+                bytes: 0,
+                elapsedMs: 0,
+                speedBps: 0,
+                error: 'TUN egress attribution failed: $error',
+              ));
+              _status = getLocalText.s(
+                "Node failed egress verification; continuing with the next node.",
+              );
+            });
+            await _persistResults();
+          }
+          continue;
+        }
 
         if (mounted) {
           setState(() => _status =
@@ -339,11 +360,16 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           if (mounted) {
             setState(() {
               _results.add(result);
-              _status = getLocalText.s("VPN route or selected node changed; final stage aborted.");
+              _status = !stillSameNode || !vpnStillActive
+                  ? getLocalText.s("VPN route changed; final stage aborted.")
+                  : getLocalText.s("Node egress verification failed; continuing.");
             });
             await _persistResults();
           }
-          break;
+          // A node-specific egress mismatch must not block later candidates.
+          // A lost VPN route or changed selector invalidates the whole batch.
+          if (!stillSameNode || !vpnStillActive) break;
+          continue;
         }
         if (mounted) {
           setState(() => _results.add(result));
@@ -385,7 +411,8 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           _running = false;
           if (!_status.startsWith('Final VPN/TUN stage stopped:') &&
               !_status.startsWith('Test ended, but restoring') &&
-              !_status.startsWith('Restore failed:')) {
+              !_status.startsWith('Restore failed:') &&
+              !_status.startsWith('VPN route changed;')) {
             _status = getLocalText.s("Final VPN/TUN stage finished. Upstream stage results were not modified.");
           }
         });
