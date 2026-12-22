@@ -39,8 +39,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   int _index = 0;
   int _total = 0;
   int _batchIndex = 0;
-  int _batchCount = 0;
-  int _batchIndex = 0;
+  int _batchTotal = 0;
   int _batchTotal = 0;
   final AutoHubSubscriptionSourceRepository _sourceRepository =
       AutoHubSubscriptionSourceRepository();
@@ -90,79 +89,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
     await _loadSources();
   }
 
-  Future<void> _runTunStage() async {
-    final handoff = AutoHubProbeHandoff.instance;
-    if (!handoff.preTunCompleted || handoff.passedNodeTags.isEmpty || handoff.group == null) {
-      if (mounted) setState(() => _status = getLocalText.s("No nodes passed stages 1–5."));
-      return;
-    }
-    if (!widget.homeController.state.tunnelUp) {
-      if (mounted) setState(() => _status = getLocalText.s("Connect VPN to start the final TUN stage."));
-      return;
-    }
-
-    setState(() {
-      _running = true;
-      _activeStage = 'tun';
-      _index = 0;
-      _total = handoff.passedNodeTags.length;
-      _tunResults = [];
-      _status = getLocalText.s("Activating candidate config for real VPN/TUN testing…");
-    });
-    try {
-      final candidates = AutoHubCandidateRuntime.instance.hasActiveSession
-          ? handoff.passedNodeTags
-          : await AutoHubCandidateRuntime.instance.activateForTun(
-              home: widget.homeController,
-            );
-      final group = handoff.group;
-      if (group == null) throw StateError('The pre-TUN group is no longer available.');
-      final results = await _tunRunner.run(
-        home: widget.homeController,
-        group: group,
-        handoffRunId: handoff.runId,
-        candidateTags: candidates,
-        onProgress: (tag, index, total) {
-          if (!mounted) return;
-          setState(() {
-            _activeTag = tag;
-            _index = index;
-            _total = total;
-            _status = getLocalText.s("TUN download %d/%d · %s", index, total, tag);
-          });
-        },
-        onBatchProgress: (batchIndex, batchTotal) {
-          if (!mounted) return;
-          setState(() {
-            _batchIndex = batchIndex;
-            _batchTotal = batchTotal;
-          });
-        },
-        onNodeCompleted: (result) {
-          if (!mounted) return;
-          setState(() => _tunResults.add(result));
-        },
-      );
-      if (mounted) {
-        setState(() {
-          _tunResults = results;
-          final passed = results.where((item) => item['passed_tun'] == true).length;
-          _status = getLocalText.s("All six stages completed: %d / %d passed the real VPN/TUN test.", passed, results.length);
-        });
-      }
-    } catch (error) {
-      if (mounted) setState(() => _status = getLocalText.s("Stage 6 stopped: %s", error));
-    } finally {
-      if (AutoHubCandidateRuntime.instance.hasActiveSession) {
-        try {
-          await AutoHubCandidateRuntime.instance.restore();
-        } catch (error) {
-          if (mounted) setState(() => _status = getLocalText.s("Stage 6 finished, but restoring the original VPN config failed: %s", error));
-        }
-      }
-      if (mounted) setState(() => _running = false);
-    }
-  }
 
   Future<void> _restoreCandidateConfig() async {
     try {
@@ -228,7 +154,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             _index = index;
             _total = total;
             _batchIndex = batchIndex;
-            _batchCount = batchCount;
+            _batchTotal = batchCount;
             _status = getLocalText.s("Group %d/%d · %d/%d · %s · %s", batchIndex, batchCount, index, total, stage, tag);
           });
         },
@@ -260,12 +186,12 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           onProgress: (tag, index, total) {
             if (!mounted) return;
             setState(() {
-              _activeStage = 'vpn_tun';
+              _activeStage = 'tun';
               _activeTag = tag;
               _index = index;
               _total = total;
               _batchIndex = 1;
-              _batchCount = 1;
+              _batchTotal = 1;
               _status = getLocalText.s("VPN/TUN %d/%d · %s", index, total, tag);
             });
           },
@@ -392,16 +318,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           icon: const Icon(Icons.play_arrow),
           label: Text(_running ? getLocalText.s("Testing…") : getLocalText.s("Start automatic stages 1–6")),
         ),
-        if (AutoHubProbeHandoff.instance.preTunCompleted &&
-            AutoHubProbeHandoff.instance.passedNodeTags.isNotEmpty &&
-            !_running) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _runTunStage,
-            icon: const Icon(Icons.vpn_key),
-            label: Text(getLocalText.s("Run final VPN/TUN stage")),
-          ),
-        ],
         if (_tunResults.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(getLocalText.s("VPN/TUN results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
@@ -448,28 +364,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         ],
         const SizedBox(height: 8),
         Text(_status),
-        if (_tunResults.isNotEmpty) ...[
-          const Divider(height: 24),
-          Text(getLocalText.s("VPN/TUN results: %d / %d passed",
-              _tunResults.where((e) => e['passed_tun'] == true).length,
-              _tunResults.length),
-              style: Theme.of(context).textTheme.titleSmall),
-          for (final result in _tunResults)
-            Card(
-              child: ListTile(
-                leading: Icon(result['passed_tun'] == true
-                    ? Icons.check_circle_outline
-                    : Icons.error_outline),
-                title: Text('${result['tag'] ?? ''}'),
-                subtitle: Text(
-                  '${result['error'] ?? ''} · ${result['bytes'] ?? 0} bytes · ${result['elapsed_ms'] ?? 0} ms',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: Text(_speed(result['speed_bps'])),
-              ),
-            ),
-        ],
         if (_results.isNotEmpty) ...[
           const Divider(height: 24),
           Text(getLocalText.s("Local results: %d / %d passed", passed, _results.length),
