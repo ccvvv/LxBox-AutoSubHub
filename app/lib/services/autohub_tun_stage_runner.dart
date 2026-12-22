@@ -439,8 +439,11 @@ class _WorkerSocketFactory {
     }
     final portCount = _lastPort - _firstPort + 1;
     Object? lastError;
-    final attempts = math.min(portCount, addresses.length * 16);
+    final attempts = math.min(portCount, addresses.length * 2);
+    final deadline = DateTime.now().add(_connectDeadline);
     for (var attempt = 0; attempt < attempts; attempt++) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) break;
       final slot = _cursor++ % portCount;
       final sourcePort = _firstPort + slot;
       final address = addresses[slot % addresses.length];
@@ -450,15 +453,16 @@ class _WorkerSocketFactory {
           address,
           uri.port,
           sourcePort: sourcePort,
-        );
-        final socket = await task.socket.timeout(_connectDeadline);
-        return ConnectionTask<Socket>.fromSocket(
+        ).timeout(remaining);
+        final socket = await task.socket.timeout(remaining);
+        return ConnectionTask.fromSocket<Socket>(
           Future<Socket>.value(socket),
           socket.destroy,
         );
       } catch (error) {
         task?.cancel();
         lastError = error;
+        if (error is TimeoutException) break;
       }
     }
     throw SocketException(
