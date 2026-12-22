@@ -12,8 +12,6 @@ class AutoHubCandidateRuntime {
   static final AutoHubCandidateRuntime instance = AutoHubCandidateRuntime._();
 
   final AutoHubTemporaryConfigSession _session = AutoHubTemporaryConfigSession();
-  AutoHubCandidateConfig? _activeConfig;
-  String? _activeSessionId;
 
   bool get hasActiveSession => _session.hasSession;
 
@@ -43,8 +41,6 @@ class AutoHubCandidateRuntime {
         config: built.configJson,
         liveMarker: built.configMarker,
       );
-      _activeConfig = built;
-      _activeSessionId = sessionId;
 
       // The final TUN stage switches members of the currently selected live
       // group. Do not hand off external nodes that the selected group cannot
@@ -75,12 +71,8 @@ class AutoHubCandidateRuntime {
 
   Future<void> restore() async {
     if (!_session.hasSession) {
-      _activeConfig = null;
-      _activeSessionId = null;
       return;
     }
     await _session.restore();
-    _activeConfig = null;
-    _activeSessionId = null;
   }
 }
