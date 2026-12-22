@@ -255,11 +255,15 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         },
       );
       await AutoHubCandidateRuntime.instance.stopProbe();
+      final mergedResults = await _coordinator.mergeAndSaveStage6Results(
+        preTunResults: results,
+        stage6Results: _tunResults,
+      );
       if (mounted) {
         final preTunPassed = results.where((result) => result['passed_pre_tun'] == true).length;
         final tunPassed = _tunResults.where((result) => result['passed_tun'] == true).length;
         setState(() {
-          _results = results;
+          _results = mergedResults;
           _status = getLocalText.s(
             "All 1000-node groups completed. Pre-TUN passed: %d / %d · Stage 6 passed: %d / %d.",
             preTunPassed,
