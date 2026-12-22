@@ -143,6 +143,7 @@ class AutoHubPipelineCoordinator {
           eligible: tcpSurvivors,
           concurrency: _stageConcurrency,
           onProgress: onProgress,
+          onStageProgress: onStageProgress,
           batchIndex: batchIndex,
           batchCount: batchTotal,
           test: (node) async {
@@ -164,6 +165,7 @@ class AutoHubPipelineCoordinator {
           eligible: proxySurvivors,
           concurrency: _stageConcurrency,
           onProgress: onProgress,
+          onStageProgress: onStageProgress,
           batchIndex: batchIndex,
           batchCount: batchTotal,
           test: (node) async {
@@ -187,6 +189,7 @@ class AutoHubPipelineCoordinator {
           eligible: appSurvivors,
           concurrency: _stageConcurrency,
           onProgress: onProgress,
+          onStageProgress: onStageProgress,
           batchIndex: batchIndex,
           batchCount: batchTotal,
           test: (node) async {
@@ -210,6 +213,7 @@ class AutoHubPipelineCoordinator {
           eligible: streamSurvivors,
           concurrency: _stageConcurrency,
           onProgress: onProgress,
+          onStageProgress: onStageProgress,
           batchIndex: batchIndex,
           batchCount: batchTotal,
           test: (node) async {
