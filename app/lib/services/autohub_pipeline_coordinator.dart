@@ -64,6 +64,9 @@ class AutoHubPipelineCoordinator {
     final results = <Map<String, dynamic>>[];
     try {
       for (var index = 0; index < nodeTags.length; index++) {
+        if (!_home.state.tunnelUp || _home.state.selectedGroup != group) {
+          throw StateError('VPN or selected group changed; pipeline aborted');
+        }
         final tag = nodeTags[index];
         var tcpPassed = false;
         var proxyPassed = false;
@@ -154,6 +157,9 @@ class AutoHubPipelineCoordinator {
         verdicts: verdicts,
       );
       return results;
+    } catch (_) {
+      _handoff.clear(runId: runId);
+      rethrow;
     } finally {
       _running = false;
     }
