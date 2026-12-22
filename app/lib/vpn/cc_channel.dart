@@ -1015,6 +1015,35 @@ class CcChannel {
     return CcGetUrlResult.fromMap(_asMap(r ?? const {}));
   }
 
+  /// Starts the isolated sing-box probe core without creating an Android TUN.
+  Future<CcProbeStart> probeStart(String config) async {
+    final r = await _methods.invokeMethod<Map<dynamic, dynamic>>(
+      _CcMethods.probeStart, {'config': config});
+    return CcProbeStart.fromMap(_asMap(r ?? const {}));
+  }
+
+  /// Bounded HTTP GET through one outbound in the isolated probe core.
+  Future<CcGetUrlResult> probeGetUrl(
+    String tag, {
+    required int runId,
+    required String link,
+    int timeoutMs = 0,
+    int maxBytes = 0,
+    String userAgent = '',
+    List<List<String>> headers = const [],
+  }) async {
+    final r = await _methods.invokeMethod<Map<dynamic, dynamic>>(
+      _CcMethods.probeGetUrl, {
+        'runId': runId, 'tag': tag, 'link': link,
+        'timeoutMs': timeoutMs, 'maxBytes': maxBytes,
+        'userAgent': userAgent, 'headers': headers,
+      });
+    return CcGetUrlResult.fromMap(_asMap(r ?? const {}));
+  }
+
+  Future<void> probeStop(int runId) =>
+      _methods.invokeMethod<void>(_CcMethods.probeStop, {'runId': runId});
+
   /// Гасит probe-сессию прогона [runId] (идемпотентно; чужой/устаревший id —
   /// no-op, §669). Kotlin закрывает сервер под потолком 3 с.
   Future<void> probeStop(int runId) =>
