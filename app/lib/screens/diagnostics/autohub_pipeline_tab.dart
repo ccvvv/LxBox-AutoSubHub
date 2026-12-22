@@ -187,12 +187,13 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
               if (!mounted) return;
               setState(() => _tunResults.add(result));
             },
-            onNodeProgress: (tag, bytes, elapsedMs, speedBps) {
+            onNodeProgress: (worker, tag, bytes, elapsedMs, speedBps) {
               if (!mounted) return;
               setState(() {
                 _activeTag = tag;
                 _status = getLocalText.s(
-                  "Stage 6 · TUN · %s · %d / %d bytes · %s",
+                  "Stage 6 · TUN worker %d · %s · %d / %d bytes · %s",
+                  worker + 1,
                   tag,
                   bytes,
                   5242880,
