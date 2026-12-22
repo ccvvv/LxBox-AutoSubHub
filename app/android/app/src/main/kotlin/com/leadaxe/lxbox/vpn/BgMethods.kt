@@ -115,6 +115,26 @@ object BgMethods {
             // Файл конфига переписан окном — сбросить кэш.
             "configSaved" -> { ConfigManager.invalidate(); true }
 
+            // Диагностическая конфигурация живёт только в памяти :bg:
+            // Flutter должен явно вызвать reloadVPN/startVpnService после установки
+            // и очистить её после теста, затем снова перезагрузить основной конфиг.
+            "setProbeConfig" -> {
+                val sessionId = a.str("sessionId")
+                val config = a.str("config")
+                if (!ConfigManager.setTemporary(sessionId, config)) {
+                    throw BgError("INVALID_PROBE_CONFIG", "temporary config rejected")
+                }
+                true
+            }
+            "clearProbeConfig" -> {
+                val sessionId = a.str("sessionId")
+                if (!ConfigManager.clearTemporary(sessionId)) {
+                    throw BgError("PROBE_SESSION_MISMATCH", "temporary config belongs to another session")
+                }
+                true
+            }
+            "hasProbeConfig" -> ConfigManager.hasTemporary()
+
             // ───────────── подписи уведомления ─────────────
             "setNotificationTitle" -> {
                 val title = a.get<String>("title")
