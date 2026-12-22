@@ -81,7 +81,7 @@ object ProbeSession : CommandServerHandler {
 
     val active: Boolean get() = session.get() != null
 
-    /// Запуск сессии с готовым probe-конфигом (без inbound'ов). Возвращает
+    /// Запуск сессии с готовым probe-конфигом без TUN. Loopback worker inbound'ы допустимы. Возвращает
     /// `{error, runId}`: error '' при успехе, иначе текст ошибки (runId 0).
     /// Повторный вызов поверх живой сессии — рестарт: старая закрывается, её
     /// владелец дальше получает [STALE_RUN].
@@ -311,7 +311,7 @@ object ProbeSession : CommandServerHandler {
         override fun sendNotification(notification: io.nekohasekai.libbox.Notification) {}
     }
 
-    /// Клиент без подписок — только unary urlTestOutbound (аналог PingHandler).
+    /// Клиент без подписок: unary selector, urlTestOutbound и GET вызовы.
     private object ProbeClientHandler : CommandClientHandler {
         override fun connected() { runCatching { Log.d(TAG, "client connected") } }
         override fun disconnected(message: String) {
