@@ -29,6 +29,13 @@ class AutoHubCanonicalCandidateRepository {
       // therefore not necessarily the commit that generated the candidate
       // snapshot. Resolve the last-change commit for all four candidate files
       // and require them to have been published atomically together.
+      final branchHeadResponse = await _getJson(
+        Uri.parse('$_apiRoot/commits/$_branch'),
+      );
+      final branchHead = branchHeadResponse['sha'];
+      if (branchHead is! String || !_isHex(branchHead, 40)) {
+        throw const FormatException('AutoSubHub returned an invalid branch HEAD.');
+      }
       final histories = await Future.wait([
         _getJsonList(_historyUri('candidate/subscription.yaml')),
         _getJsonList(_historyUri('candidate/manifest.json')),
@@ -40,13 +47,17 @@ class AutoHubCanonicalCandidateRepository {
         return sha is String ? sha : '';
       }).toList(growable: false);
       if (commits.any((sha) => !_isHex(sha, 40)) ||
-          commits.toSet().length != 1) {
+          commits[0] != commits[1] ||
+          commits[2] != commits[3]) {
         throw const FormatException(
-          'The four official candidate files were not published in one atomic snapshot commit.',
+          'Canonical YAML/manifest or LxBox feed/identity sidecar were not updated as matching bundles.',
         );
       }
-      final candidateCommit = commits.first;
-      final root = '$_rawRoot/$candidateCommit/candidate';
+      // Receipt identity points to the commit that generated the canonical
+      // candidate YAML and manifest. Later receipt commits and a separate
+      // migration of the LxBox conversion bundle do not change that identity.
+      final candidateCommit = commits[0];
+      final root = '$_rawRoot/$branchHead/candidate';
       final files = await Future.wait([
         _getBytes(Uri.parse('$root/subscription.yaml')),
         _getBytes(Uri.parse('$root/manifest.json')),
