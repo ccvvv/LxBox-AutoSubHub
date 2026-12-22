@@ -248,6 +248,18 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           }
         }
 
+        // selectOutbound acknowledgement confirms the selector state, but
+        // the Android VPN route and sing-box outbound may need a short settle
+        // interval before a fresh socket is opened. Avoid measuring on the
+        // previous node's still-draining connections.
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        if (!_home.state.tunnelUp ||
+            _home.state.selectedGroup != group ||
+            _home.state.activeInGroup != tag ||
+            _handoff.runId != handoffRunId) {
+          throw StateError('VPN route or selected node changed before TUN probe');
+        }
+
         if (mounted) {
           setState(() => _status =
               'VPN/TUN test ${i + 1}/${candidates.length}: $tag');
