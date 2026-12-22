@@ -237,7 +237,7 @@ class AutoHubPipelineCoordinator {
     // Bounded batches preserve a hard stage barrier: the next stage cannot
     // begin until every eligible node in this stage has finished.
     for (var offset = 0; offset < eligible.length; offset += concurrency) {
-      final end = (offset + concurrency).clamp(0, eligible.length);
+      final end = (offset + concurrency).clamp(0, eligible.length).toInt();
       final batch = eligible.sublist(offset, end);
       await Future.wait([
         for (var i = 0; i < batch.length; i++)
