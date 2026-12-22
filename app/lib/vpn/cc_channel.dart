@@ -765,6 +765,7 @@ class CcChannel {
   Future<ConnectionTestTrace> connectionTestOnce({
     required String link,
     required String tag,
+    ConnectionTestDepth depth = ConnectionTestDepth.http,
     String userAgent = '',
     int maxBytes = 0,
     List<List<String>> headers = const [],
@@ -777,6 +778,7 @@ class CcChannel {
         {
           'link': link,
           'tag': tag,
+          'depth': depth.wire,
           'user_agent': userAgent,
           'max_bytes': maxBytes,
           'headers': headers,
