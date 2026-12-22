@@ -40,7 +40,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   int _total = 0;
   int _batchIndex = 0;
   int _batchTotal = 0;
-  int _batchTotal = 0;
   final AutoHubSubscriptionSourceRepository _sourceRepository =
       AutoHubSubscriptionSourceRepository();
   final TextEditingController _sourceUrl = TextEditingController();
