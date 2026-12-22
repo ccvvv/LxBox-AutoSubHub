@@ -105,8 +105,9 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
   Future<void> _run() async {
     final initialState = widget.homeController.state;
-    // Stages 1–5 use the isolated probe core. Stage 6 installs the candidate
-    // config and starts Android VPN itself when the tunnel is currently down.
+    // Stages 1–6 all use the same isolated probe core. Stage 6 assigns each
+    // worker a private selector and loopback proxy inbound; it never switches
+    // the user's live VPN selector or starts another Android VPN.
     final group = initialState.selectedGroup ?? 'autohub-candidate-pool';
 
     setState(() {
@@ -141,85 +142,83 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           if (batchPassed == 0) {
             if (mounted) {
               setState(() => _status = getLocalText.s(
-                "Group %d/%d: no node passed the first five stages; skipping VPN/TUN.",
+                "Group %d/%d: no node passed the first five stages; skipping Stage 6.",
                 batchIndex,
                 batchTotal,
               ));
             }
-            return null;
+            return probe.runId;
           }
 
-          await AutoHubCandidateRuntime.instance.stopProbe();
-          try {
-            final tunCandidates = await AutoHubCandidateRuntime.instance.activateForTun(
-              home: widget.homeController,
-            );
-            final tunGroup = widget.homeController.state.selectedGroup;
-            if (tunGroup == null || tunGroup.isEmpty) {
-              throw StateError('The candidate VPN config did not expose a selected group.');
-            }
-            AutoHubProbeHandoff.instance.rebindGroup(tunGroup);
-            final handoffRunId = AutoHubProbeHandoff.instance.runId;
-            final tunResults = await _tunRunner.run(
-              home: widget.homeController,
-              group: tunGroup,
-              handoffRunId: handoffRunId,
-              candidateTags: tunCandidates,
-              onProgress: (tag, index, total) {
-                if (!mounted) return;
-                setState(() {
-                  _activeStage = 'tun';
-                  _activeTag = tag;
-                  _index = index;
-                  _total = total;
-                  _status = getLocalText.s(
-                    "Group %d/%d · VPN/TUN %d/%d · %s",
-                    batchIndex,
-                    batchTotal,
-                    index,
-                    total,
-                    tag,
-                  );
-                });
-              },
-              onStageProgress: (completed, passed, failed, total) {
-                if (!mounted) return;
-                setState(() {
-                  _stageStats['tun'] = {
-                    'completed': completed,
-                    'passed': passed,
-                    'failed': failed,
-                    'total': total,
-                  };
-                });
-              },
-              onNodeCompleted: (result) {
-                if (!mounted) return;
-                setState(() => _tunResults.add(result));
-              },
-            );
-            final tunPassed = tunResults.where((result) => result['passed_tun'] == true).length;
-            if (mounted) {
-              setState(() => _status = getLocalText.s(
-                "Group %d/%d completed all six stages: VPN/TUN passed %d / %d.",
-                batchIndex,
-                batchTotal,
-                tunPassed,
-                tunResults.length,
-              ));
-            }
-          } finally {
-            if (AutoHubCandidateRuntime.instance.hasActiveSession) {
-              await AutoHubCandidateRuntime.instance.restore();
-            }
+          final handoffRunId = AutoHubProbeHandoff.instance.runId;
+          final stage6Results = await _tunRunner.run(
+            probeRunId: probe.runId,
+            handoffRunId: handoffRunId,
+            candidateTags: probe.tags,
+            workerPorts: probe.workerPorts,
+            workerSelectorTags: probe.workerSelectorTags,
+            onProgress: (tag, index, total) {
+              if (!mounted) return;
+              setState(() {
+                _activeStage = 'tun';
+                _activeTag = tag;
+                _index = index;
+                _total = total;
+                _status = getLocalText.s(
+                  "Group %d/%d · Stage 6 %d/%d · %s",
+                  batchIndex,
+                  batchTotal,
+                  index,
+                  total,
+                  tag,
+                );
+              });
+            },
+            onStageProgress: (completed, passed, failed, total) {
+              if (!mounted) return;
+              setState(() {
+                _stageStats['tun'] = {
+                  'completed': completed,
+                  'passed': passed,
+                  'failed': failed,
+                  'total': total,
+                };
+              });
+            },
+            onNodeCompleted: (result) {
+              if (!mounted) return;
+              setState(() => _tunResults.add(result));
+            },
+            onNodeProgress: (worker, tag, bytes, elapsedMs, speedBps) {
+              if (!mounted) return;
+              setState(() {
+                _activeTag = tag;
+                _status = getLocalText.s(
+                  "Stage 6 · Worker %d · %s · %d / %d bytes · %s",
+                  worker + 1,
+                  tag,
+                  bytes,
+                  5242880,
+                  _speed(speedBps),
+                );
+              });
+            },
+          );
+          final stage6Passed =
+              stage6Results.where((result) => result['passed_tun'] == true).length;
+          if (mounted) {
+            setState(() => _status = getLocalText.s(
+              "Group %d/%d completed Stage 6: %d / %d passed the full 5 MiB download.",
+              batchIndex,
+              batchTotal,
+              stage6Passed,
+              stage6Results.length,
+            ));
           }
 
-          // Restart the same immutable candidate snapshot only when another
-          // 1000-node group remains. The final group leaves the probe stopped.
-          if (batchIndex < batchTotal) {
-            return await AutoHubCandidateRuntime.instance.restartProbe();
-          }
-          return null;
+          // The probe core and immutable candidate snapshot stay alive between
+          // 1000-node batches. The next batch reuses the same worker selectors.
+          return probe.runId;
         },
         onStageProgress: (stage, completed, stagePassed, failed, total) {
           if (!mounted) return;
@@ -262,7 +261,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         setState(() {
           _results = results;
           _status = getLocalText.s(
-            "All 1000-node groups completed. Pre-TUN passed: %d / %d · VPN/TUN passed: %d / %d.",
+            "All 1000-node groups completed. Pre-TUN passed: %d / %d · Stage 6 passed: %d / %d.",
             preTunPassed,
             results.length,
             tunPassed,
@@ -287,7 +286,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
   Widget _buildStageProgress() {
     const stages = <String>['tcp', 'singbox_proxy', 'applications', 'streaming', 'proxy_download', 'tun'];
-    const labels = <String>['TCP', 'Sing-box', 'Apps', 'Streaming', 'Download', 'VPN/TUN'];
+    const labels = <String>['TCP', 'Sing-box', 'Apps', 'Streaming', 'Download', 'Stage 6'];
     final active = stages.indexOf(_activeStage);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
