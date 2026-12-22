@@ -1,3 +1,4 @@
+import '../../widgets/safe_bottom.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/home_controller.dart';
@@ -163,7 +164,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
     final state = widget.homeController.state;
     final passed = _results.where((e) => e['passed_pre_tun'] == true).length;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(16).withSafeBottom(context),
       children: [
         Text(getLocalText.s("AutoSubHub · stages 1–5"),
             style: Theme.of(context).textTheme.titleMedium),
