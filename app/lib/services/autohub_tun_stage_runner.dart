@@ -283,7 +283,9 @@ class AutoHubTunStageRunner {
     final request = await client
         .getUrl(Uri.parse(_egressUrl))
         .timeout(_egressDeadline);
-    request.followRedirects = false;
+    request
+      ..followRedirects = false
+      ..persistentConnection = false;
     request.headers
       ..set(HttpHeaders.cacheControlHeader, 'no-cache, no-store')
       ..set(HttpHeaders.acceptEncodingHeader, 'identity')
@@ -311,7 +313,9 @@ class AutoHubTunStageRunner {
     final stopwatch = Stopwatch();
     final operation = () async {
       final request = await client.getUrl(Uri.parse(_downloadUrl));
-      request.followRedirects = false;
+      request
+        ..followRedirects = false
+        ..persistentConnection = false;
       request.headers
         ..set(HttpHeaders.cacheControlHeader, 'no-cache, no-store')
         ..set(HttpHeaders.acceptEncodingHeader, 'identity')
