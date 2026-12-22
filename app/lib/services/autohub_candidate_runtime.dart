@@ -12,6 +12,9 @@ class AutoHubCandidateRuntime {
   static final AutoHubCandidateRuntime instance = AutoHubCandidateRuntime._();
 
   final AutoHubTemporaryConfigSession _session = AutoHubTemporaryConfigSession();
+  HomeController? _home;
+  String? _originalGroup;
+  String? _originalNode;
 
   bool get hasActiveSession => _session.hasSession;
 
@@ -27,6 +30,7 @@ class AutoHubCandidateRuntime {
       throw StateError('Connect the LXBox VPN before testing candidate subscriptions.');
     }
     final group = home.state.selectedGroup;
+    final originalNode = home.state.activeInGroup;
     if (group == null || group.isEmpty) {
       throw StateError('Select a proxy group before testing candidate subscriptions.');
     }
@@ -42,9 +46,18 @@ class AutoHubCandidateRuntime {
         liveMarker: built.configMarker,
       );
 
+      _home = home;
+      _originalGroup = group;
+      _originalNode = originalNode;
+
       // The final TUN stage switches members of the currently selected live
-      // group. Do not hand off external nodes that the selected group cannot
-      // actually select.
+      // group. Wait for the command-client group snapshot to catch up with the
+      // reloaded config before deciding which candidate tags are selectable.
+      final deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (DateTime.now().isBefore(deadline) &&
+          !built.candidateTags.any(home.state.nodes.contains)) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
       final liveTags = home.state.nodes.toSet();
       final selectable = built.candidateTags
           .where(liveTags.contains)
@@ -74,5 +87,27 @@ class AutoHubCandidateRuntime {
       return;
     }
     await _session.restore();
+    final home = _home;
+    final group = _originalGroup;
+    final node = _originalNode;
+    if (home != null && group != null && node != null) {
+      final deadline = DateTime.now().add(const Duration(seconds: 12));
+      while (DateTime.now().isBefore(deadline) &&
+          (home.state.selectedGroup != group || !home.state.nodes.contains(node))) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+      if (home.state.tunnelUp &&
+          home.state.selectedGroup == group &&
+          home.state.nodes.contains(node) &&
+          home.state.activeInGroup != node) {
+        final restored = await home.switchNode(node);
+        if (!restored || home.state.activeInGroup != node) {
+          throw StateError('Original node could not be reselected after restoring the saved VPN config.');
+        }
+      }
+    }
+    _home = null;
+    _originalGroup = null;
+    _originalNode = null;
   }
 }
