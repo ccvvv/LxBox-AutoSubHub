@@ -284,6 +284,14 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
       animation: _handoff,
       builder: (context, _) {
         final nodes = _handoff.passedNodeTags;
+        // Keep probe execution order intact, but present completed measurements
+        // as a fastest-first ranking. Failed/empty measurements remain last.
+        final rankedResults = List<_TunProbeResult>.of(_results)
+          ..sort((a, b) {
+            final aSpeed = a.passed ? a.speedBps : -1;
+            final bSpeed = b.passed ? b.speedBps : -1;
+            return bSpeed.compareTo(aSpeed);
+          });
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -315,20 +323,28 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
             if (_running) const LinearProgressIndicator(),
             Text(_status),
             const SizedBox(height: 12),
-            for (final result in _results)
+            for (var rank = 0; rank < rankedResults.length; rank++)
               Card(
                 child: ListTile(
                   leading: Icon(
-                    result.passed ? Icons.check_circle : Icons.error_outline,
-                    color: result.passed ? Colors.green : Colors.orange,
+                    rankedResults[rank].passed
+                        ? Icons.check_circle
+                        : Icons.error_outline,
+                    color: rankedResults[rank].passed
+                        ? Colors.green
+                        : Colors.orange,
                   ),
-                  title: Text(result.tag),
+                  title: Text(
+                    '${rank + 1}. ${rankedResults[rank].tag}',
+                  ),
                   subtitle: Text(
-                    result.error ??
-                        '${result.bytes} bytes · ${result.elapsedMs} ms',
+                    rankedResults[rank].error ??
+                        '${rankedResults[rank].bytes} bytes · ${rankedResults[rank].elapsedMs} ms',
                   ),
                   trailing: Text(
-                    result.passed ? _formatSpeed(result.speedBps) : 'Failed',
+                    rankedResults[rank].passed
+                        ? _formatSpeed(rankedResults[rank].speedBps)
+                        : 'Failed',
                   ),
                 ),
               ),
