@@ -1,3 +1,4 @@
+import '../../widgets/safe_bottom.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -409,7 +410,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
             return bSpeed.compareTo(aSpeed);
           });
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16).withSafeBottom(context),
           children: [
             Text(
               getLocalText.s("AutoSubHub · Final VPN/TUN stage"),
