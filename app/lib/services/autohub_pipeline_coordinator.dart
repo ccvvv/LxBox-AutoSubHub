@@ -107,7 +107,7 @@ class AutoHubPipelineCoordinator {
 
         // Stage 1: finish TCP preflight for the entire batch first.
         await _runStage(
-          batchNodes,
+          nodes,
           stage: 'tcp',
           eligible: batchNodes,
           concurrency: _tcpConcurrency,
@@ -128,7 +128,7 @@ class AutoHubPipelineCoordinator {
         // Stage 2: only TCP-pass / not-applicable / inconclusive nodes proceed.
         final tcpSurvivors = batchNodes.where((node) => node.tcpPassed).toList();
         await _runStage(
-          batchNodes,
+          nodes,
           stage: 'singbox_proxy',
           eligible: tcpSurvivors,
           concurrency: _stageConcurrency,
@@ -147,7 +147,7 @@ class AutoHubPipelineCoordinator {
         final proxySurvivors =
             tcpSurvivors.where((node) => node.proxyPassed).toList();
         await _runStage(
-          batchNodes,
+          nodes,
           stage: 'applications',
           eligible: proxySurvivors,
           concurrency: _stageConcurrency,
@@ -168,7 +168,7 @@ class AutoHubPipelineCoordinator {
         final appSurvivors =
             proxySurvivors.where((node) => node.appPassed).toList();
         await _runStage(
-          batchNodes,
+          nodes,
           stage: 'streaming',
           eligible: appSurvivors,
           concurrency: _stageConcurrency,
@@ -189,7 +189,7 @@ class AutoHubPipelineCoordinator {
         final streamSurvivors =
             appSurvivors.where((node) => node.streamPassed).toList();
         await _runStage(
-          batchNodes,
+          nodes,
           stage: 'proxy_download',
           eligible: streamSurvivors,
           concurrency: _stageConcurrency,
