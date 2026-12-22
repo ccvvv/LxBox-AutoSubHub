@@ -8,10 +8,14 @@ import 'autohub_probe_handoff.dart';
 import 'autohub_proxy_download_tester.dart';
 import 'autohub_tcp_gate.dart';
 
-/// Sequential local-only coordinator for AutoSubHub stages 1–5.
-/// It never uploads receipts, edits subscriptions, or changes the active node.
+/// Batch-gated local-only AutoSubHub stages 1–5.
+///
+/// Every node completes TCP preflight before any survivor enters Sing-box;
+/// each later stage receives only the nodes that passed the previous stage.
+/// This is intentionally a stage barrier, not a per-node full pipeline.
 class AutoHubPipelineCoordinator {
   AutoHubPipelineCoordinator({required HomeController home});
+
   final AutoHubTcpGate _tcp = AutoHubTcpGate();
   final AutoHubOutboundGateTester _outbound = AutoHubOutboundGateTester();
   final AutoHubProxyDownloadTester _download = AutoHubProxyDownloadTester();
@@ -39,108 +43,11 @@ class AutoHubPipelineCoordinator {
     }
   }
 
-  Future<void> _save(List<Map<String, dynamic>> results) async {
+  Future<void> _save(List<_AutoHubNodeRun> nodes) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, jsonEncode(results));
-  }
-
-  Future<({Map<String, dynamic> result, AutoHubPreTunVerdict verdict})>
-      _testNode(String tag, int index, int total, int probeRunId,
-          Map<String, dynamic>? candidateOutbound,
-          void Function(String, String, int, int)? onProgress) async {
-    var stage = 'tcp';
-    var detail = '';
-    var tcpPassed = false;
-    var proxyPassed = false;
-    var appPassed = false;
-    var streamPassed = false;
-    var downloadPassed = false;
-    var tcpStatus = 'not_run';
-    var speedBps = 0;
-    var bytes = 0;
-    var elapsedMs = 0;
-    var source = '';
-
-    void progress(String value) => onProgress?.call(tag, value, index, total);
-
-    try {
-      progress(stage);
-      final tcp = await _tcp.test(tag, candidateOutbound: candidateOutbound);
-      tcpStatus = tcp.status;
-      tcpPassed = tcp.passed;
-      detail = tcp.error;
-      if (!tcpPassed) {
-        throw _GateStopped('tcp', detail.isEmpty ? tcp.status : detail);
-      }
-
-      stage = 'singbox_proxy';
-      progress(stage);
-      final proxy = await _outbound.testSingBoxProxy(tag, runId: probeRunId);
-      proxyPassed = proxy.passed;
-      if (!proxyPassed) throw const _GateStopped('singbox_proxy', 'singbox_proxy_failed');
-
-      stage = 'applications';
-      progress(stage);
-      final apps = await _outbound.testApplications(tag, runId: probeRunId);
-      appPassed = apps.passed;
-      if (!appPassed) throw const _GateStopped('applications', 'application_gate_failed');
-
-      stage = 'streaming';
-      progress(stage);
-      final streaming = await _outbound.testStreaming(tag, runId: probeRunId);
-      streamPassed = streaming.passed;
-      if (!streamPassed) throw const _GateStopped('streaming', 'streaming_gate_failed');
-
-      stage = 'proxy_download';
-      progress(stage);
-      final download = await _download.test(tag, runId: probeRunId);
-      speedBps = download.speedBps;
-      bytes = download.bytes;
-      elapsedMs = download.elapsedMs;
-      source = download.source;
-      downloadPassed = download.passed;
-      if (!downloadPassed) {
-        throw _GateStopped('proxy_download',
-            download.reason.isEmpty ? 'proxy_download_failed' : download.reason);
-      }
-    } on _GateStopped catch (stop) {
-      stage = stop.stage;
-      detail = stop.reason;
-    } catch (error) {
-      // A transient error on one node must not discard the remaining batch.
-      detail = 'exception:${error.runtimeType}: $error';
-    }
-
-    final passed = tcpPassed &&
-        proxyPassed &&
-        appPassed &&
-        streamPassed &&
-        downloadPassed;
-    return (
-      result: <String, dynamic>{
-        'tag': tag,
-        'stage': stage,
-        'tcp_status': tcpStatus,
-        'proxy_passed': proxyPassed,
-        'applications_passed': appPassed,
-        'streaming_passed': streamPassed,
-        'download_passed': downloadPassed,
-        'speed_bps': speedBps,
-        'bytes': bytes,
-        'elapsed_ms': elapsedMs,
-        'download_source': source,
-        'passed_pre_tun': passed,
-        'detail': passed ? '' : (detail.isEmpty ? '${stage}_failed' : detail),
-        'tested_at': DateTime.now().toIso8601String(),
-      },
-      verdict: AutoHubPreTunVerdict(
-        nodeTag: tag,
-        tcpPassedOrNotApplicable: tcpPassed,
-        singBoxProxyPassed: proxyPassed,
-        applicationGatePassed: appPassed,
-        streamingGatePassed: streamPassed,
-        proxyDownloadGatePassed: downloadPassed,
-      ),
+    await prefs.setString(
+      _storageKey,
+      jsonEncode(nodes.map((node) => node.toResult()).toList()),
     );
   }
 
@@ -153,38 +60,150 @@ class AutoHubPipelineCoordinator {
     void Function(Map<String, dynamic> result)? onNodeCompleted,
   }) async {
     if (_running) throw StateError('AutoHub pipeline is already running');
+
     final uniqueTags = <String>[];
     final seen = <String>{};
     for (final tag in nodeTags) {
       if (tag.trim().isNotEmpty && seen.add(tag)) uniqueTags.add(tag);
     }
-    if (uniqueTags.isEmpty) throw StateError('Selected group has no testable nodes');
+    if (uniqueTags.isEmpty) {
+      throw StateError('Selected group has no testable nodes');
+    }
 
     _running = true;
     final runId = ++_nextRunId;
     _handoff.beginRun(runId);
-    final verdicts = <AutoHubPreTunVerdict>[];
-    final results = <Map<String, dynamic>>[];
     try {
       final decodedConfig = jsonDecode(configJson);
       final outboundByTag = <String, Map<String, dynamic>>{};
       if (decodedConfig is Map && decodedConfig['outbounds'] is List) {
         for (final raw in decodedConfig['outbounds'] as List) {
           if (raw is Map && raw['tag'] != null) {
-            outboundByTag[raw['tag'].toString()] = Map<String, dynamic>.from(raw);
+            outboundByTag[raw['tag'].toString()] =
+                Map<String, dynamic>.from(raw);
           }
         }
       }
-      for (var index = 0; index < uniqueTags.length; index++) {
-        final tag = uniqueTags[index];
-        final tested = await _testNode(
-          tag, index + 1, uniqueTags.length, probeRunId,
-          outboundByTag[tag], onProgress);
-        results.add(tested.result);
-        verdicts.add(tested.verdict);
-        await _save(results);
-        onNodeCompleted?.call(Map<String, dynamic>.unmodifiable(tested.result));
+
+      final nodes = uniqueTags
+          .map((tag) => _AutoHubNodeRun(
+                tag: tag,
+                outbound: outboundByTag[tag],
+              ))
+          .toList(growable: false);
+
+      // Stage 1: finish TCP preflight for the entire batch first.
+      await _runStage(
+        nodes,
+        stage: 'tcp',
+        eligible: nodes,
+        onProgress: onProgress,
+        test: (node) async {
+          final result = await _tcp.test(
+            node.tag,
+            candidateOutbound: node.outbound,
+          );
+          node.tcpStatus = result.status;
+          node.tcpPassed = result.passed;
+          if (!result.passed) {
+            node.fail('tcp', result.error.isEmpty ? result.status : result.error);
+          }
+        },
+      );
+
+      // Stage 2: only TCP-pass / not-applicable / inconclusive nodes proceed.
+      final tcpSurvivors = nodes.where((node) => node.tcpPassed).toList();
+      await _runStage(
+        nodes,
+        stage: 'singbox_proxy',
+        eligible: tcpSurvivors,
+        onProgress: onProgress,
+        test: (node) async {
+          final result = await _outbound.testSingBoxProxy(
+            node.tag,
+            runId: probeRunId,
+          );
+          node.proxyPassed = result.passed;
+          if (!result.passed) node.fail('singbox_proxy', 'singbox_proxy_failed');
+        },
+      );
+
+      // Stage 3: application sites run only after the Sing-box gate passes.
+      final proxySurvivors =
+          tcpSurvivors.where((node) => node.proxyPassed).toList();
+      await _runStage(
+        nodes,
+        stage: 'applications',
+        eligible: proxySurvivors,
+        onProgress: onProgress,
+        test: (node) async {
+          final result = await _outbound.testApplications(
+            node.tag,
+            runId: probeRunId,
+          );
+          node.appPassed = result.passed;
+          if (!result.passed) {
+            node.fail('applications', 'application_gate_failed');
+          }
+        },
+      );
+
+      // Stage 4: streaming checks receive application-pass nodes only.
+      final appSurvivors =
+          proxySurvivors.where((node) => node.appPassed).toList();
+      await _runStage(
+        nodes,
+        stage: 'streaming',
+        eligible: appSurvivors,
+        onProgress: onProgress,
+        test: (node) async {
+          final result = await _outbound.testStreaming(
+            node.tag,
+            runId: probeRunId,
+          );
+          node.streamPassed = result.passed;
+          if (!result.passed) {
+            node.fail('streaming', 'streaming_gate_failed');
+          }
+        },
+      );
+
+      // Stage 5: download is strictly last and receives streaming-pass nodes.
+      final streamSurvivors =
+          appSurvivors.where((node) => node.streamPassed).toList();
+      await _runStage(
+        nodes,
+        stage: 'proxy_download',
+        eligible: streamSurvivors,
+        onProgress: onProgress,
+        test: (node) async {
+          final result = await _download.test(
+            node.tag,
+            runId: probeRunId,
+          );
+          node.speedBps = result.speedBps;
+          node.bytes = result.bytes;
+          node.elapsedMs = result.elapsedMs;
+          node.downloadSource = result.source;
+          node.downloadPassed = result.passed;
+          if (!result.passed) {
+            node.fail(
+              'proxy_download',
+              result.reason.isEmpty ? 'proxy_download_failed' : result.reason,
+            );
+          }
+        },
+      );
+
+      final results = <Map<String, dynamic>>[];
+      final verdicts = <AutoHubPreTunVerdict>[];
+      for (final node in nodes) {
+        final result = node.toResult();
+        results.add(result);
+        verdicts.add(node.toVerdict());
+        onNodeCompleted?.call(Map<String, dynamic>.unmodifiable(result));
       }
+      await _save(nodes);
       _handoff.publishCompletedResults(
         runId: runId,
         group: group,
@@ -199,10 +218,84 @@ class AutoHubPipelineCoordinator {
       _running = false;
     }
   }
+
+  Future<void> _runStage(
+    List<_AutoHubNodeRun> allNodes, {
+    required String stage,
+    required List<_AutoHubNodeRun> eligible,
+    required void Function(String, String, int, int)? onProgress,
+    required Future<void> Function(_AutoHubNodeRun node) test,
+  }) async {
+    for (var i = 0; i < eligible.length; i++) {
+      final node = eligible[i];
+      node.stage = stage;
+      onProgress?.call(node.tag, stage, i + 1, eligible.length);
+      try {
+        await test(node);
+      } catch (error) {
+        // A node-level failure must not prevent the rest of this stage.
+        node.fail(
+          stage,
+          'exception:${error.runtimeType}: $error',
+        );
+      }
+    }
+    // Persist after each stage barrier so an interrupted run never looks
+    // like a completed result set, while retaining the latest per-node state.
+    await _save(allNodes);
+  }
 }
 
-class _GateStopped implements Exception {
-  const _GateStopped(this.stage, this.reason);
-  final String stage;
-  final String reason;
+class _AutoHubNodeRun {
+  _AutoHubNodeRun({required this.tag, required this.outbound});
+
+  final String tag;
+  final Map<String, dynamic>? outbound;
+
+  String stage = 'tcp';
+  String detail = '';
+  String tcpStatus = 'not_run';
+  bool tcpPassed = false;
+  bool proxyPassed = false;
+  bool appPassed = false;
+  bool streamPassed = false;
+  bool downloadPassed = false;
+  int speedBps = 0;
+  int bytes = 0;
+  int elapsedMs = 0;
+  String downloadSource = '';
+
+  void fail(String failedStage, String reason) {
+    stage = failedStage;
+    detail = reason;
+  }
+
+  bool get passed =>
+      tcpPassed && proxyPassed && appPassed && streamPassed && downloadPassed;
+
+  Map<String, dynamic> toResult() => {
+        'tag': tag,
+        'stage': stage,
+        'tcp_status': tcpStatus,
+        'proxy_passed': proxyPassed,
+        'applications_passed': appPassed,
+        'streaming_passed': streamPassed,
+        'download_passed': downloadPassed,
+        'speed_bps': speedBps,
+        'bytes': bytes,
+        'elapsed_ms': elapsedMs,
+        'download_source': downloadSource,
+        'passed_pre_tun': passed,
+        'detail': passed ? '' : (detail.isEmpty ? '${stage}_failed' : detail),
+        'tested_at': DateTime.now().toIso8601String(),
+      };
+
+  AutoHubPreTunVerdict toVerdict() => AutoHubPreTunVerdict(
+        nodeTag: tag,
+        tcpPassedOrNotApplicable: tcpPassed,
+        singBoxProxyPassed: proxyPassed,
+        applicationGatePassed: appPassed,
+        streamingGatePassed: streamPassed,
+        proxyDownloadGatePassed: downloadPassed,
+      );
 }
