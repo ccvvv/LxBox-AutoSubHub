@@ -9,6 +9,7 @@ import '../../services/autohub_candidate_runtime.dart';
 import '../../services/autohub_canonical_candidate_repository.dart';
 import '../../services/autohub_receipt_builder.dart';
 import '../../services/autohub_receipt_repository.dart';
+import '../../services/autohub_receipt_uploader.dart';
 import '../../services/autohub_probe_handoff.dart';
 import '../../services/autohub_tun_stage_runner.dart';
 import '../../services/l10n/locale_controller.dart';
@@ -39,6 +40,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   final AutoHubPhoneReceiptBuilder _receiptBuilder = AutoHubPhoneReceiptBuilder();
   final AutoHubReceiptRepository _receiptRepository = AutoHubReceiptRepository();
   AutoHubSavedReceipt? _savedReceipt;
+  bool _uploadingReceipt = false;
   bool _running = false;
   bool _canonicalFeedLoading = false;
   AutoHubCanonicalCandidateSnapshot? _lastCanonicalSnapshot;
@@ -114,6 +116,58 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         _results = saved;
         _savedReceipt = receipt;
       });
+    }
+  }
+
+  Future<void> _uploadReceipt() async {
+    if (_uploadingReceipt) return;
+    final receipt = _savedReceipt ?? await _receiptRepository.loadLatest();
+    if (receipt == null) {
+      setState(() => _status = getLocalText.s("No local receipt is available to upload."));
+      return;
+    }
+    setState(() {
+      _uploadingReceipt = true;
+      _status = getLocalText.s("Uploading receipt bundle to AutoSubHub…");
+    });
+    try {
+      final token = await AutoHubGitHubTokenStore().read();
+      if (token == null || token.isEmpty) {
+        throw StateError('Configure a GitHub token in Settings → AutoSubHub first.');
+      }
+      final result = await AutoHubReceiptUploader().upload(
+        token: token,
+        receipt: receipt,
+      );
+      await _receiptRepository.markUploaded(
+        receipt.id,
+        remoteCommitSha: result.remoteCommitSha,
+      );
+      final refreshed = await _receiptRepository.loadLatest();
+      if (mounted) {
+        setState(() {
+          _savedReceipt = refreshed;
+          _status = getLocalText.s(
+            "Upload verified: %d files read back from GitHub commit %s. Waiting for backend consumption.",
+            result.verifiedFiles,
+            result.remoteCommitSha.substring(0, 12),
+          );
+        });
+      }
+    } catch (error) {
+      await _receiptRepository.markUploadFailed(receipt.id, error.toString());
+      final refreshed = await _receiptRepository.loadLatest();
+      if (mounted) {
+        setState(() {
+          _savedReceipt = refreshed;
+          _status = getLocalText.s(
+            "Upload failed; the complete local receipt is retained for retry: %s",
+            error,
+          );
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingReceipt = false);
     }
   }
 
@@ -475,6 +529,17 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
               _savedReceipt!.uploadStatus,
               _savedReceipt!.consumerStatus,
             )),
+          ),
+        if (_savedReceipt != null && _savedReceipt!.uploadStatus != 'uploaded')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton.icon(
+              onPressed: _running || _uploadingReceipt ? null : _uploadReceipt,
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: Text(_uploadingReceipt
+                  ? getLocalText.s("Uploading receipt…")
+                  : getLocalText.s("Upload saved receipt")),
+            ),
           ),
         const SizedBox(height: 16),
         Text(getLocalText.s("External test sources"),
