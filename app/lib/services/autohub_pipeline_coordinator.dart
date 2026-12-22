@@ -59,6 +59,7 @@ class AutoHubPipelineCoordinator {
     required int probeRunId,
     required String configJson,
     void Function(String tag, String stage, int index, int total)? onProgress,
+    void Function(int batchIndex, int batchTotal)? onBatchProgress,
     void Function(Map<String, dynamic> result)? onNodeCompleted,
   }) async {
     if (_running) throw StateError('AutoHub pipeline is already running');
@@ -98,12 +99,14 @@ class AutoHubPipelineCoordinator {
       // all five pre-TUN gates before the next group begins. The final group
       // may contain any positive number of nodes below 1000.
       const batchSize = 1000;
+      final batchTotal = (nodes.length + batchSize - 1) ~/ batchSize;
       for (var batchOffset = 0;
           batchOffset < nodes.length;
           batchOffset += batchSize) {
         final batchEnd =
             (batchOffset + batchSize).clamp(0, nodes.length).toInt();
         final batchNodes = nodes.sublist(batchOffset, batchEnd);
+        onBatchProgress?.call(batchOffset ~/ batchSize + 1, batchTotal);
 
         // Stage 1: finish TCP preflight for the entire batch first.
         await _runStage(
