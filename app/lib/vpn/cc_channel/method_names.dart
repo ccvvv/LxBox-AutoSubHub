@@ -79,6 +79,7 @@ class _CcMethods {
   static const probeCancel = 'probeCancel';
   static const probeGetUrl = 'probeGetUrl';
   static const probeStunTest = 'probeStunTest'; // §774
+  static const probeSelectOutbound = 'probeSelectOutbound';
   static const probeStart = 'probeStart';
   static const probeStop = 'probeStop';
   static const probeUrlTest = 'probeUrlTest';
