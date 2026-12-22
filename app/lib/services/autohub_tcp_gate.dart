@@ -100,13 +100,21 @@ class AutoHubTcpGate {
       );
     }
 
-    var result = await _preflight.test(\n      host: host,\n      port: port,\n      timeout: const Duration(milliseconds: 2500),\n    );
+    var result = await _preflight.test(
+      host: host,
+      port: port,
+      timeout: const Duration(milliseconds: 2500),
+    );
     var elapsedMs = result.elapsedMs;
     // Match AutoSubHub: only a connection timeout is retried once.
     if (result.status == 'timeout') {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       elapsedMs += 300;
-      result = await _preflight.test(\n        host: host,\n        port: port,\n        timeout: const Duration(milliseconds: 2500),\n      );
+      result = await _preflight.test(
+        host: host,
+        port: port,
+        timeout: const Duration(milliseconds: 2500),
+      );
       elapsedMs += result.elapsedMs;
     }
     return AutoHubTcpGateResult(
