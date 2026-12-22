@@ -244,6 +244,9 @@ object BgMethods {
             "pathMtuProbe" -> PathMtuProbe.probeCall(
                 a.str("ip"), a.int("size", 0), a.int("timeoutMs", 1000), a.int("seq", 0),
             )
+            "pathMtuTcpPreflight" -> PathMtuProbe.tcpPreflight(
+                a.str("host"), a.int("port", 0), a.int("timeoutMs", 3000),
+            )
 
             // ───────────── Taildrop ─────────────
             "taildropSave" -> taildropSave(ctx, a.str("tag"), a.str("name"), a.get<String>("target"))
