@@ -57,6 +57,24 @@ class AutoHubCandidateRuntime {
     }
   }
 
+  /// Restart the same isolated candidate core after a temporary VPN/TUN
+  /// stage has restored the user's original VPN config. Reuses the exact
+  /// candidate snapshot so the next 1000-node batch cannot drift.
+  Future<int> restartProbe() async {
+    final built = _built;
+    if (built == null || _probeRunId != null || _session.hasSession) {
+      throw StateError('The candidate probe cannot be restarted in its current state.');
+    }
+    final started = await _probeChannel.probeStart(built.probeConfigJson);
+    if (!started.ok || started.runId <= 0) {
+      throw StateError(started.error.isEmpty
+          ? 'Independent sing-box probe core did not restart.'
+          : started.error);
+    }
+    _probeRunId = started.runId;
+    return started.runId;
+  }
+
   /// After stages 1–5 have stopped the isolated core, temporarily install the
   /// candidate config into the real VPN core for Stage 6 TUN measurements.
   Future<List<String>> activateForTun({required HomeController home}) async {
