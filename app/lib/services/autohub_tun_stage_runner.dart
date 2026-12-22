@@ -127,7 +127,7 @@ class AutoHubTunStageRunner {
             attributionErrors[tag] ?? 'Expected outbound IP is unavailable.',
           ));
         }
-        return [for (final result in results) if (result != null) result];
+        return [for (final result in results) ?result];
       }
 
       await runtime.stopProbe();
@@ -244,7 +244,7 @@ class AutoHubTunStageRunner {
         await runtime.restore();
         await runtime.restartProbe();
       }
-      return [for (final result in results) if (result != null) result];
+      return [for (final result in results) ?result];
     } finally {
       _stage6Running = false;
     }
