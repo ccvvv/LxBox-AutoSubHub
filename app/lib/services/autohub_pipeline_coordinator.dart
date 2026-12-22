@@ -11,9 +11,7 @@ import 'autohub_tcp_gate.dart';
 /// Sequential local-only coordinator for AutoSubHub stages 1–5.
 /// It never uploads receipts, edits subscriptions, or changes the active node.
 class AutoHubPipelineCoordinator {
-  AutoHubPipelineCoordinator({required HomeController home}) : _home = home;
-
-  final HomeController _home;
+  AutoHubPipelineCoordinator({required HomeController home});
   final AutoHubTcpGate _tcp = AutoHubTcpGate();
   final AutoHubOutboundGateTester _outbound = AutoHubOutboundGateTester();
   final AutoHubProxyDownloadTester _download = AutoHubProxyDownloadTester();
