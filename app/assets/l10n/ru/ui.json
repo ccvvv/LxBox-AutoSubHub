@@ -8751,10 +8751,10 @@
     "value": "%d%%"
   },
   "Activate candidates for Stage 6 TUN test": {
-    "value": "Активировать кандидатов для теста TUN на этапе 6"
+    "value": "Активировать кандидатов для TUN-теста этапа 6"
   },
   "Candidate config active. Continue to Stage 6.": {
-    "value": "Конфигурация кандидатов активна. Продолжите этап 6."
+    "value": "Конфигурация кандидатов активна. Перейдите к этапу 6."
   },
   "Completed nodes: %d": {
     "value": "Завершено узлов: %d"
@@ -8763,7 +8763,7 @@
     "value": "Узлов в текущей группе: %d (независимые кандидаты загружаются из выбранных источников)"
   },
   "Currently testing: %s · %s": {
-    "value": "Тестируется: %s · %s"
+    "value": "Сейчас проверяется: %s · %s"
   },
   "Node %d / %d": {
     "value": "Узел %d / %d"
@@ -8772,13 +8772,13 @@
     "value": "Проверка выхода узла не пройдена; продолжаем."
   },
   "Node failed egress verification; continuing with the next node.": {
-    "value": "Узел не прошёл проверку выхода; переходим к следующему."
+    "value": "Узел не прошёл проверку выхода; переходим к следующему узлу."
   },
   "Stage 6 activation failed: %s": {
     "value": "Не удалось активировать этап 6: %s"
   },
   "Stages 1–5 complete. Candidate config is ready for Stage 6.": {
-    "value": "Этапы 1–5 завершены. Конфигурация кандидатов готова к этапу 6."
+    "value": "Этапы 1–5 завершены. Конфигурация кандидатов готова для этапа 6."
   },
   "Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6.": {
     "value": "Этапы 1–5 завершены. Подключите VPN, затем активируйте кандидатов для этапа 6."
@@ -8790,6 +8790,6 @@
     "value": "Загрузка через TUN %d/%d: %s"
   },
   "VPN route changed; final stage aborted.": {
-    "value": "Маршрут VPN изменился; заключительный этап прерван."
+    "value": "Маршрут VPN изменился; финальный этап прерван."
   }
 }
