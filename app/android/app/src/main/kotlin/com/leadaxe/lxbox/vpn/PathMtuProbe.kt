@@ -16,6 +16,10 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 
 /// §725 — примитив замера Path MTU: ОДНА эхо-проба заданного размера мимо
 /// туннеля. Поиск, повторы и отмена — в Dart (`lib/services/diagnostics/
@@ -56,6 +60,7 @@ object PathMtuProbe {
                 "network" -> "pathMtuNetwork"
                 "resolve" -> "pathMtuResolve"
                 "probe" -> "pathMtuProbe"
+                "tcpPreflight" -> "pathMtuTcpPreflight"
                 else -> null
             }
             if (method == null) result.notImplemented()
@@ -99,6 +104,52 @@ object PathMtuProbe {
         } catch (e: Throwable) {
             mapOf("status" to "error", "rtt_ms" to 0, "error" to (e.message ?: e.toString()))
         }
+    }
+
+    fun tcpPreflight(hostInput: String, port: Int, timeoutMs: Int): Map<String, Any> {
+        val host = hostInput.trim().removePrefix("[").removeSuffix("]")
+        if (host.isEmpty() || port !in 1..65535) {
+            return mapOf("status" to "invalid_args", "elapsed_ms" to 0, "error" to "invalid host or port")
+        }
+        val timeout = timeoutMs.coerceIn(500, 15000)
+        val started = SystemClock.elapsedRealtime()
+        val net = physicalNetwork()
+            ?: return mapOf("status" to "no_network", "elapsed_ms" to 0, "error" to "no physical network")
+        val addresses = try {
+            net.getAllByName(host).distinctBy { it.hostAddress }
+        } catch (t: Throwable) {
+            return mapOf("status" to "dns_error", "elapsed_ms" to (SystemClock.elapsedRealtime() - started), "error" to (t.message ?: t.javaClass.simpleName))
+        }
+        if (addresses.isEmpty()) {
+            return mapOf("status" to "dns_error", "elapsed_ms" to (SystemClock.elapsedRealtime() - started), "error" to "no addresses")
+        }
+        var lastStatus = "connect_error"
+        var lastError = "connection failed"
+        for (address in addresses) {
+            val socket = Socket()
+            try {
+                val vpn = BoxVpnService.live
+                if (vpn != null && !vpn.protect(socket)) {
+                    return mapOf("status" to "protect_failed", "elapsed_ms" to (SystemClock.elapsedRealtime() - started), "error" to "VpnService.protect returned false")
+                }
+                net.bindSocket(socket)
+                socket.tcpNoDelay = true
+                socket.connect(InetSocketAddress(address, port), timeout)
+                return mapOf("status" to "connected", "elapsed_ms" to (SystemClock.elapsedRealtime() - started), "address" to (address.hostAddress ?: ""), "error" to "")
+            } catch (t: SocketTimeoutException) {
+                lastStatus = "timeout"
+                lastError = t.message ?: "connect timeout"
+            } catch (t: ConnectException) {
+                lastStatus = if ((t.message ?: "").contains("refused", ignoreCase = true)) "refused" else "connect_error"
+                lastError = t.message ?: "connect failed"
+            } catch (t: Throwable) {
+                lastStatus = "connect_error"
+                lastError = t.message ?: t.javaClass.simpleName
+            } finally {
+                runCatching { socket.close() }
+            }
+        }
+        return mapOf("status" to lastStatus, "elapsed_ms" to (SystemClock.elapsedRealtime() - started), "error" to lastError)
     }
 
     private val connectivity: ConnectivityManager get() = BoxApplication.connectivity
