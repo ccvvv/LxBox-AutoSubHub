@@ -1,7 +1,6 @@
 import 'dart:convert' show utf8;
 
 import '../vpn/cc_channel.dart';
-import 'diagnostics/connection_test.dart';
 
 /// Stage 5: measure a bounded HTTP download through one explicit sing-box
 /// outbound tag. This uses LXBox's existing libbox CommandClient path; it does
@@ -19,11 +18,12 @@ class AutoHubProxyDownloadTester {
   final CcChannel _channel;
 
   static const int minSpeedBps = 200000;
-  static const int maxBytes = 10 * 1024 * 1024;
+  // libbox GetURLViaOutbound currently caps response bodies at 1 MiB.
+  static const int maxBytes = 1024 * 1024;
   static const Duration timeout = Duration(seconds: 10);
 
   static const String primaryUrl =
-      'https://speed.cloudflare.com/__down?bytes=10485760';
+      'https://speed.cloudflare.com/__down?bytes=1048576';
   static const String fallbackUrl =
       'https://cachefly.cachefly.net/100mb.test';
 
