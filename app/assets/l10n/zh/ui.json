@@ -8387,17 +8387,8 @@
   "All 1000-node groups completed. Pre-TUN passed: %d / %d · Stage 6 passed: %d / %d.": {
     "value": "所有最多 1000 节点的分组均已完成。前五阶段通过：%d / %d · 第六阶段通过：%d / %d。"
   },
-  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → Stage 6 worker download. Stage 6 uses up to 10 independent loopback proxy workers in the isolated sing-box core; it does not request VPN permission or switch the live VPN selector. Results stay on this phone; no receipt upload or subscription modification.": {
-    "value": "自动执行六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 第六阶段工作线程下载。第六阶段在独立 sing-box 核心中最多使用 10 个互相隔离的本地代理工作线程；不会请求 VPN 权限，也不会切换当前 VPN 选择器。结果仅保存在本机，不上传回执，也不修改订阅。"
-  },
-  "Stage 6 worker results: %d / %d passed": {
-    "value": "第六阶段工作线程结果：%d / %d 通过"
-  },
   "The isolated probe core is not active. Start the six-stage pipeline to run Stage 6.": {
     "value": "独立探测核心未运行。请启动六阶段流程以执行第六阶段。"
-  },
-  "Starting Stage 6 with up to 10 independent worker proxies for %d passed nodes…": {
-    "value": "正在启动第六阶段：为 %d 个通过筛选的节点启用最多 10 个独立代理工作线程…"
   },
   "Stage 6 node %d/%d: %s": {
     "value": "第六阶段节点 %d/%d：%s"
@@ -8414,17 +8405,11 @@
   "AutoSubHub · Stage 6 worker download": {
     "value": "AutoSubHub · 第六阶段工作线程下载"
   },
-  "This stage accepts only nodes that passed all five upstream gates. One isolated sing-box core runs up to 10 workers; each worker has its own selector and loopback proxy inbound, so tasks do not switch the live VPN selector.": {
-    "value": "此阶段只接收通过前五个阶段的节点。一个独立 sing-box 核心最多运行 10 个工作线程；每个线程都有自己的选择器和本地代理入口，因此任务之间不会切换当前 VPN 选择器。"
-  },
   "Isolated probe core: %s": {
     "value": "独立探测核心：%s"
   },
   "Test %d passed nodes with Stage 6 workers": {
     "value": "使用第六阶段工作线程测试 %d 个通过筛选的节点"
-  },
-  "Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and proxy route until its current download finishes.": {
-    "value": "第六阶段只使用第一至第五阶段完成后移交的节点。每个工作线程在当前下载完成前始终使用自己的选择器和代理路由。"
   },
   "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results stay on this phone; no receipt upload or subscription modification.": "自动六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 真实 VPN/TUN 下载。第 6 阶段使用一个 Android VPNService/TUN 和一个 sing-box 核心，最多 10 个 worker 并发运行。每个 worker 拥有独立 selector 和源端口范围，其 TCP 流量会路由到对应候选节点，不切换界面上当前 VPN 节点。每个结果都会在完整下载 5 MiB 前后核验出口 IP，硬超时 10 秒，最低速度 512 KiB/s。每批 1000 个节点结束后恢复原 VPN 配置和选中节点。结果仅保存在本机，不上传回执，也不修改订阅。",
   "Stage 6 real VPN/TUN results: %d / %d passed": "第 6 阶段真实 VPN/TUN 结果：通过 %d / %d",
