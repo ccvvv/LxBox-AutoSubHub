@@ -142,6 +142,9 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
       final uri = Uri.parse(
         'https://speed.cloudflare.com/__down?bytes=$_maxBytes',
       );
+      // Include connection/TLS setup in the measured interval: Stage 6 is
+      // intended to reflect the user's real VPN download experience.
+      stopwatch.start();
       final request = await client.getUrl(uri).timeout(_timeout);
       request.followRedirects = true;
       request.headers
@@ -158,7 +161,6 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           error: 'HTTP ${response.statusCode}',
         );
       }
-      stopwatch.start();
       await for (final chunk in response.timeout(_timeout)) {
         bytes += chunk.length;
         if (bytes >= _maxBytes) break;
@@ -290,11 +292,42 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           setState(() => _status =
               'VPN/TUN test ${i + 1}/${candidates.length}: $tag');
         }
-        final result = await _measure(tag);
+        var result = await _measure(tag);
+        // Re-check the Android VPN transport and selector after the transfer.
+        // If either changed mid-request, discard the speed: it cannot be
+        // attributed safely to this candidate.
+        final stillSameNode = _home.state.tunnelUp &&
+            _home.state.selectedGroup == group &&
+            _home.state.activeInGroup == tag &&
+            _handoff.runId == handoffRunId;
+        final vpnStillActive = await _isAndroidVpnRouteActive();
+        if (!stillSameNode || !vpnStillActive) {
+          result = _TunProbeResult(
+            tag: tag,
+            bytes: 0,
+            elapsedMs: result.elapsedMs,
+            speedBps: 0,
+            error: !stillSameNode
+                ? 'VPN/node changed during download; result discarded'
+                : 'Android VPN route lost during download; result discarded',
+          );
+          if (mounted) {
+            setState(() {
+              _results.add(result);
+              _status = 'VPN route or selected node changed; final stage aborted.';
+            });
+            await _persistResults();
+          }
+          break;
+        }
         if (mounted) {
           setState(() => _results.add(result));
           await _persistResults();
         }
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _status = 'Final VPN/TUN stage stopped: $error');
       }
     } finally {
       // Restore the original user selection only if this is still the same
@@ -303,12 +336,22 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           _home.state.tunnelUp &&
           _home.state.selectedGroup == group &&
           _home.state.activeInGroup != originalNode) {
-        await _home.switchNode(originalNode);
+        try {
+          await _home.switchNode(originalNode);
+        } catch (error) {
+          if (mounted) {
+            setState(() => _status =
+                'Test ended, but restoring the original node failed: $error');
+          }
+        }
       }
       if (mounted) {
         setState(() {
           _running = false;
-          _status = 'Final VPN/TUN stage finished. Upstream stage results were not modified.';
+          if (!_status.startsWith('Final VPN/TUN stage stopped:') &&
+              !_status.startsWith('Test ended, but restoring')) {
+            _status = 'Final VPN/TUN stage finished. Upstream stage results were not modified.';
+          }
         });
       }
     }
