@@ -11,6 +11,7 @@ import '../../vpn/platform_channels.dart';
 
 import '../../controllers/home_controller.dart';
 import '../../services/autohub_probe_handoff.dart';
+import '../../services/autohub_candidate_runtime.dart';
 import '../../services/autohub_tun_egress_verifier.dart';
 import '../../services/l10n/locale_controller.dart';
 
@@ -365,6 +366,16 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           if (mounted) {
             setState(() => _status =
                 getLocalText.s("Test ended, but restoring the original node failed: %s", error));
+          }
+        }
+      }
+      if (AutoHubCandidateRuntime.instance.hasActiveSession) {
+        try {
+          await AutoHubCandidateRuntime.instance.restore();
+        } catch (error) {
+          if (mounted) {
+            setState(() => _status =
+                getLocalText.s("Restore failed: %s", error));
           }
         }
       }
