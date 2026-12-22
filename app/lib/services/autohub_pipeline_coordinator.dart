@@ -60,6 +60,7 @@ class AutoHubPipelineCoordinator {
     required String configJson,
     void Function(String tag, String stage, int index, int total, int batchIndex, int batchCount)? onProgress,
     void Function(int batchIndex, int batchTotal)? onBatchProgress,
+    Future<int?> Function(int batchIndex, int batchTotal, List<Map<String, dynamic>> batchResults)? onBatchCompleted,
     void Function(Map<String, dynamic> result)? onNodeCompleted,
   }) async {
     if (_running) throw StateError('AutoHub pipeline is already running');
@@ -76,6 +77,7 @@ class AutoHubPipelineCoordinator {
     _running = true;
     final runId = ++_nextRunId;
     _handoff.beginRun(runId);
+    var activeProbeRunId = probeRunId;
     try {
       final decodedConfig = jsonDecode(configJson);
       final outboundByTag = <String, Map<String, dynamic>>{};
@@ -144,7 +146,7 @@ class AutoHubPipelineCoordinator {
           test: (node) async {
             final result = await _outbound.testSingBoxProxy(
               node.tag,
-              runId: probeRunId,
+              runId: activeProbeRunId,
             );
             node.proxyPassed = result.passed;
             if (!result.passed) node.fail('singbox_proxy', 'singbox_proxy_failed');
@@ -225,7 +227,22 @@ class AutoHubPipelineCoordinator {
               );
             }
           },
+        )
+        // Publish this batch temporarily so the real VPN/TUN runner can
+        // consume only its own pre-TUN survivors. The callback is awaited:
+        // the next 1000-node batch cannot start until Stage 6 has finished.
+        _handoff.publishCompletedResults(
+          runId: runId,
+          group: group,
+          completed: true,
+          verdicts: batchNodes.map((node) => node.toVerdict()).toList(),
         );
+        final nextProbeRunId = await onBatchCompleted?.call(
+          batchIndex,
+          batchTotal,
+          batchNodes.map((node) => node.toResult()).toList(growable: false),
+        );
+        if (nextProbeRunId != null) activeProbeRunId = nextProbeRunId;;
   
   
       }
