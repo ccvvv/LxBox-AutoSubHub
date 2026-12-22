@@ -38,6 +38,8 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   String _activeStage = '';
   int _index = 0;
   int _total = 0;
+  int _batchIndex = 0;
+  int _batchTotal = 0;
   final AutoHubSubscriptionSourceRepository _sourceRepository =
       AutoHubSubscriptionSourceRepository();
   final TextEditingController _sourceUrl = TextEditingController();
@@ -125,6 +127,13 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             _status = getLocalText.s("TUN download %d/%d · %s", index, total, tag);
           });
         },
+        onBatchProgress: (batchIndex, batchTotal) {
+          if (!mounted) return;
+          setState(() {
+            _batchIndex = batchIndex;
+            _batchTotal = batchTotal;
+          });
+        },
         onNodeCompleted: (result) {
           if (!mounted) return;
           setState(() => _tunResults.add(result));
@@ -179,12 +188,14 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
     setState(() {
       _running = true;
-      _status = getLocalText.s("Starting stages 1–5…");
+      _status = getLocalText.s("Starting stages 1–6…");
       _results = [];
       _tunResults = [];
       _liveResults.clear();
       _index = 0;
       _total = 0;
+      _batchIndex = 0;
+      _batchTotal = 0;
       _activeTag = '';
       _activeStage = 'tcp';
     });
