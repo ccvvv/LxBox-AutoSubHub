@@ -171,6 +171,20 @@ object ProbeSession : CommandServerHandler {
         Log.d(TAG, "probe run $runId cancelled")
     }
 
+    /// Selects a node on one worker-owned selector in the isolated probe core.
+    /// Each worker owns a distinct selector, so concurrent workers never mutate
+    /// the same selection state.
+    fun selectOutbound(runId: Long, selectorTag: String, nodeTag: String): Map<String, Any> {
+        val (s, why) = sessionFor(runId)
+        if (s == null) return mapOf("ok" to false, "error" to why)
+        return runCatching {
+            s.client.selectOutbound(selectorTag, nodeTag)
+            mapOf("ok" to true, "error" to "")
+        }.getOrElse {
+            mapOf("ok" to false, "error" to (it.message ?: "probe selector change failed"))
+        }
+    }
+
     /// §392 — диагностический HTTP GET через узел probe-сессии (kernel SPEC
     /// 058). Тело ответа возвращается как есть; парсинг — сторона Dart.
     ///
