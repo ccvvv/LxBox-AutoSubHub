@@ -174,60 +174,61 @@ class AutoHubCandidateConfigBuilder {
         .map((inbound) => inbound['tag']?.toString() ?? '')
         .where((tag) => tag.isNotEmpty)
         .toList(growable: false);
-    if (tunInboundTags.isEmpty) {
-      throw StateError('The live candidate config has no tagged TUN inbound.');
-    }
-    final tunOutbounds = tunDecoded['outbounds'];
-    if (tunOutbounds is! List) {
-      throw const FormatException('Live candidate config has no outbound list.');
-    }
-    final tunExistingTags = tunOutbounds
-        .whereType<Map>()
-        .map((outbound) => outbound['tag']?.toString() ?? '')
-        .where((tag) => tag.isNotEmpty)
-        .toSet();
     final tunSelectorTags = <String>[];
     final workerSourcePortRanges = <String>[];
-    final tunWorkerRules = <Map<String, dynamic>>[];
-    for (var worker = 0; worker < workerCount; worker++) {
-      final selectorTag = _uniqueTag(
-        'ah_stage6_tun_selector_$worker',
-        tunExistingTags,
-      );
-      final start = stage6SourcePortBase +
-          worker * stage6SourcePortsPerWorker;
-      final end = start + stage6SourcePortsPerWorker - 1;
-      final sourcePortRange = '$start:$end';
-      tunSelectorTags.add(selectorTag);
-      workerSourcePortRanges.add(sourcePortRange);
-      tunOutbounds.add({
-        'type': 'selector',
-        'tag': selectorTag,
-        'outbounds': candidateTags,
-        'default': candidateTags.first,
-      });
-      tunWorkerRules.add({
-        'inbound': tunInboundTags,
-        'network': ['tcp'],
-        'source_port_range': [sourcePortRange],
-        'action': 'route',
-        'outbound': selectorTag,
-      });
+    var tunStage6ConfigJson = '';
+    if (tunInboundTags.isNotEmpty) {
+      final tunOutbounds = tunDecoded['outbounds'];
+      if (tunOutbounds is! List) {
+        throw const FormatException('Live candidate config has no outbound list.');
+      }
+      final tunExistingTags = tunOutbounds
+          .whereType<Map>()
+          .map((outbound) => outbound['tag']?.toString() ?? '')
+          .where((tag) => tag.isNotEmpty)
+          .toSet();
+      final tunWorkerRules = <Map<String, dynamic>>[];
+      for (var worker = 0; worker < workerCount; worker++) {
+        final selectorTag = _uniqueTag(
+          'ah_stage6_tun_selector_$worker',
+          tunExistingTags,
+        );
+        final start = stage6SourcePortBase +
+            worker * stage6SourcePortsPerWorker;
+        final end = start + stage6SourcePortsPerWorker - 1;
+        final sourcePortRange = '$start:$end';
+        tunSelectorTags.add(selectorTag);
+        workerSourcePortRanges.add(sourcePortRange);
+        tunOutbounds.add({
+          'type': 'selector',
+          'tag': selectorTag,
+          'outbounds': candidateTags,
+          'default': candidateTags.first,
+        });
+        tunWorkerRules.add({
+          'inbound': tunInboundTags,
+          'network': ['tcp'],
+          'source_port_range': [sourcePortRange],
+          'action': 'route',
+          'outbound': selectorTag,
+        });
+      }
+      final tunRoute = tunDecoded['route'];
+      if (tunRoute is! Map<String, dynamic>) {
+        throw const FormatException('Live candidate config has no route object.');
+      }
+      final tunRules = tunRoute['rules'];
+      if (tunRules is! List) {
+        throw const FormatException('Live candidate config has no route rules list.');
+      }
+      tunRules.insertAll(0, tunWorkerRules);
+      tunStage6ConfigJson = jsonEncode(tunDecoded);
     }
-    final tunRoute = tunDecoded['route'];
-    if (tunRoute is! Map<String, dynamic>) {
-      throw const FormatException('Live candidate config has no route object.');
-    }
-    final tunRules = tunRoute['rules'];
-    if (tunRules is! List) {
-      throw const FormatException('Live candidate config has no route rules list.');
-    }
-    tunRules.insertAll(0, tunWorkerRules);
 
     return AutoHubCandidateConfig(
       configJson: built.configJson,
       probeConfigJson: jsonEncode(decoded),
-      tunStage6ConfigJson: jsonEncode(tunDecoded),
+      tunStage6ConfigJson: tunStage6ConfigJson,
       candidateTags: candidateTags,
       sourceNodeCounts: Map.unmodifiable(sourceNodeCounts),
       configMarker: candidateTags.first,
