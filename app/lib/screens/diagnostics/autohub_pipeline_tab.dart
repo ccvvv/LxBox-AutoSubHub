@@ -38,8 +38,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   String _activeStage = '';
   int _index = 0;
   int _total = 0;
-  int _batchIndex = 0;
-  int _batchTotal = 0;
   final AutoHubSubscriptionSourceRepository _sourceRepository =
       AutoHubSubscriptionSourceRepository();
   final TextEditingController _sourceUrl = TextEditingController();
@@ -123,8 +121,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       _liveResults.clear();
       _index = 0;
       _total = 0;
-      _batchIndex = 0;
-      _batchTotal = 0;
       _activeTag = '';
       _activeStage = 'tcp';
     });
@@ -152,8 +148,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             _activeStage = stage;
             _index = index;
             _total = total;
-            _batchIndex = batchIndex;
-            _batchTotal = batchCount;
             _status = getLocalText.s("Group %d/%d · %d/%d · %s · %s", batchIndex, batchCount, index, total, stage, tag);
           });
         },
@@ -189,8 +183,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
               _activeTag = tag;
               _index = index;
               _total = total;
-              _batchIndex = 1;
-              _batchTotal = 1;
               _status = getLocalText.s("VPN/TUN %d/%d · %s", index, total, tag);
             });
           },
