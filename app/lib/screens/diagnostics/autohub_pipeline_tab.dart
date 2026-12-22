@@ -146,13 +146,18 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
                 batchTotal,
               ));
             }
-            return probe.runId;
+            return AutoHubCandidateRuntime.instance.activeProbeRunId;
           }
 
+          final currentProbeRunId =
+              AutoHubCandidateRuntime.instance.activeProbeRunId;
+          if (currentProbeRunId == null) {
+            throw StateError('The isolated candidate probe was not restarted for this batch.');
+          }
           final handoffRunId = AutoHubProbeHandoff.instance.runId;
           final stage6Results = await _tunRunner.run(
             home: widget.homeController,
-            probeRunId: probe.runId,
+            probeRunId: currentProbeRunId,
             handoffRunId: handoffRunId,
             candidateTags: probe.tags,
             onProgress: (tag, index, total) {
