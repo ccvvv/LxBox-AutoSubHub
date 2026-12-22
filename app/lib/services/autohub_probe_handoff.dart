@@ -32,7 +32,7 @@ class AutoHubPreTunVerdict {
       proxyDownloadGatePassed;
 }
 
-/// Shared boundary between AutoSubHub stages 1–5 and the final VPN/TUN stage.
+/// Shared boundary between AutoSubHub stages 1–5 and the Stage 6 worker stage.
 ///
 /// Only a completed stage-1–5 run can publish candidates. Stage coordinators
 /// must pass one verdict per tested node; this class applies the final gate
@@ -84,7 +84,7 @@ class AutoHubProbeHandoff extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Rebinds completed candidates to the live VPN selector group used by Stage 6.
+  /// Rebinds completed candidates to the handoff group used by Stage 6.
   void rebindGroup(String group) {
     if (!_preTunCompleted || group.isEmpty) return;
     _group = group;
