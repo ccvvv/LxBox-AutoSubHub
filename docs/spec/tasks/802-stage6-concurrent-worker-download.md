@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| Status | In progress |
+| Status | In progress — implementation pushed to test branch; CI/device verification pending |
 | Start date | 2026-12-23 |
 | End date | — |
 | Commits | — |
@@ -30,6 +30,13 @@ The existing native `probeGetUrl(tag)` path is not a substitute: its response-bo
 - Do not alter Stage 1–5, their concurrency, candidate selection, receipt upload, or formal release branch.
 
 ## Implementation
+
+Implementation now present on `autohub-integration` (CI/device verification pending):
+
+- The probe config emits up to 10 worker-specific selector outbounds, loopback mixed inbounds, and leading inbound-to-selector route rules.
+- The isolated native `ProbeSession` exposes a run-scoped selector RPC through its own `CommandClient`; no Clash API and no live VPN selector are involved.
+- The shared Stage 6 runner uses bounded worker loops, per-task HTTP clients, direct-vs-proxy egress attribution, 5 MiB streaming, first-byte timing, and a 10-second hard timeout.
+- The pipeline callback and diagnostics tab now call the same runner; the probe core remains alive between 1000-node batches.
 
 1. Extend the candidate probe config with up to 10 loopback mixed-proxy inbounds, one selector outbound per worker containing the candidate node tags, and inbound-specific route rules targeting the matching selector.
 2. Add a run-scoped native probe selector command that calls the existing probe CommandClient `selectOutbound(selectorTag, nodeTag)`; do not use the live VPN CommandClient or global selector.
