@@ -60,23 +60,24 @@ class AutoHubProxyDownloadTester {
       userAgent: 'LXBox-AutoSubHub/1.0',
     );
     if (result.error.isNotEmpty || result.status != 200 ||
-        utf8.encode(result.content).length <= 0 || result.elapsedMs <= 0) {
+        result.content.isEmpty || result.elapsedMs <= 0) {
       return AutoHubProxyDownloadResult.failed(
         source: source,
         reason: result.error.isNotEmpty
             ? result.error
-            : 'http_${result.httpStatus}_or_empty_body',
-        httpStatus: result.httpStatus,
-        bytes: result.bodyBytes,
+            : 'http_${result.status}_or_empty_body',
+        httpStatus: result.status,
+        bytes: utf8.encode(result.content).length,
         elapsedMs: result.elapsedMs,
         truncated: result.truncated,
       );
     }
-    final speed = (result.bodyBytes * 1000) ~/ result.elapsedMs;
+    final receivedBytes = utf8.encode(result.content).length;
+    final speed = (receivedBytes * 1000) ~/ result.elapsedMs;
     return AutoHubProxyDownloadResult(
       source: source,
       status: 'measured',
-      bytes: result.bodyBytes,
+      bytes: receivedBytes,
       elapsedMs: result.elapsedMs,
       speedBps: speed,
       httpStatus: result.httpStatus,
