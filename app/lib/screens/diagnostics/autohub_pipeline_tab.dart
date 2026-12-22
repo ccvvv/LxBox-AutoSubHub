@@ -31,6 +31,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   List<Map<String, dynamic>> _results = [];
   final List<Map<String, dynamic>> _liveResults = [];
   List<Map<String, dynamic>> _tunResults = [];
+  final Map<String, Map<String, int>> _stageStats = {};
   final AutoHubTunStageRunner _tunRunner = AutoHubTunStageRunner();
   bool _running = false;
   String _status = getLocalText.s("Ready");
@@ -119,6 +120,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       _status = getLocalText.s("Starting stages 1–6…");
       _results = [];
       _tunResults = [];
+      _stageStats.clear();
       _liveResults.clear();
       _index = 0;
       _total = 0;
@@ -186,6 +188,17 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
                   );
                 });
               },
+              onStageProgress: (completed, passed, failed, total) {
+                if (!mounted) return;
+                setState(() {
+                  _stageStats['tun'] = {
+                    'completed': completed,
+                    'passed': passed,
+                    'failed': failed,
+                    'total': total,
+                  };
+                });
+              },
               onNodeCompleted: (result) {
                 if (!mounted) return;
                 setState(() => _tunResults.add(result));
@@ -213,6 +226,17 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             return await AutoHubCandidateRuntime.instance.restartProbe();
           }
           return null;
+        },
+        onStageProgress: (stage, completed, stagePassed, failed, total) {
+          if (!mounted) return;
+          setState(() {
+            _stageStats[stage] = {
+              'completed': completed,
+              'passed': stagePassed,
+              'failed': failed,
+              'total': total,
+            };
+          });
         },
         onNodeCompleted: (result) {
           if (!mounted) return;
@@ -271,14 +295,40 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
     const stages = <String>['tcp', 'singbox_proxy', 'applications', 'streaming', 'proxy_download', 'tun'];
     const labels = <String>['TCP', 'Sing-box', 'Apps', 'Streaming', 'Download', 'VPN/TUN'];
     final active = stages.indexOf(_activeStage);
-    return Wrap(spacing: 6, runSpacing: 6, children: [
-      for (var i = 0; i < stages.length; i++)
-        Chip(
-          avatar: Icon(i < active ? Icons.check_circle : i == active ? Icons.play_circle : Icons.circle_outlined, size: 16),
-          label: Text(labels[i]),
-          visualDensity: VisualDensity.compact,
-        ),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (var i = 0; i < stages.length; i++)
+            Chip(
+              avatar: Icon(i < active ? Icons.check_circle : i == active ? Icons.play_circle : Icons.circle_outlined, size: 16),
+              label: Text(labels[i]),
+              visualDensity: VisualDensity.compact,
+            ),
+        ]),
+        const SizedBox(height: 8),
+        for (var i = 0; i < stages.length; i++)
+          Builder(builder: (context) {
+            final stats = _stageStats[stages[i]] ?? const <String, int>{};
+            final completed = stats['completed'] ?? 0;
+            final total = stats['total'] ?? 0;
+            final passed = stats['passed'] ?? 0;
+            final failed = stats['failed'] ?? 0;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text(getLocalText.s(
+                "Stage %s: %d/%d complete · %d passed · %d failed · %d pending",
+                labels[i],
+                completed,
+                total,
+                passed,
+                failed,
+                total - completed,
+              )),
+            );
+          }),
+      ],
+    );
   }
   String _speed(Object? value) {
     final bps = value is num ? value.toDouble() : 0.0;
