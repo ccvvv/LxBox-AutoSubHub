@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/material.dart';
 
@@ -38,6 +41,7 @@ class _TunProbeResult {
 class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   static const int _maxBytes = 1024 * 1024;
   static const Duration _timeout = Duration(seconds: 15);
+  static const String _storageKey = 'autohub_local_tun_results_v1';
   final AutoHubProbeHandoff _handoff = AutoHubProbeHandoff.instance;
 
   bool _running = false;
@@ -50,12 +54,55 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   void initState() {
     super.initState();
     _handoff.addListener(_onCandidatesChanged);
+    _loadSavedResults();
+  }
+
+  Future<void> _loadSavedResults() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null || !mounted) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      setState(() {
+        _results
+          ..clear()
+          ..addAll([
+            for (final item in decoded)
+              if (item is Map)
+                _TunProbeResult(
+                  tag: item['tag']?.toString() ?? '',
+                  bytes: (item['bytes'] as num?)?.toInt() ?? 0,
+                  elapsedMs: (item['elapsed_ms'] as num?)?.toInt() ?? 0,
+                  speedBps: (item['speed_bps'] as num?)?.toInt() ?? 0,
+                  error: item['error']?.toString(),
+                ),
+          ]);
+      });
+    } catch (_) {
+      // Ignore a corrupt local snapshot; the next completed run replaces it.
+    }
   }
 
   @override
   void dispose() {
     _handoff.removeListener(_onCandidatesChanged);
     super.dispose();
+  }
+
+  Future<void> _persistResults() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode([
+      for (final result in _results)
+        {
+          'tag': result.tag,
+          'bytes': result.bytes,
+          'elapsed_ms': result.elapsedMs,
+          'speed_bps': result.speedBps,
+          'error': result.error,
+          'tested_at': DateTime.now().toIso8601String(),
+        },
+    ]));
   }
 
   void _onCandidatesChanged() {
@@ -206,7 +253,10 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
               'VPN/TUN test ${i + 1}/${candidates.length}: $tag');
         }
         final result = await _measure(tag);
-        if (mounted) setState(() => _results.add(result));
+        if (mounted) {
+          setState(() => _results.add(result));
+          await _persistResults();
+        }
       }
     } finally {
       // Restore the original user selection only if this is still the same
