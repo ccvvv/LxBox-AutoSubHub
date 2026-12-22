@@ -8300,15 +8300,6 @@
   "Waiting for stages 1–5.": {
     "value": "等待第 1–5 阶段完成。"
   },
-  "AutoSubHub · Final VPN/TUN stage": {
-    "value": "AutoSubHub · 最终 VPN/TUN 阶段"
-  },
-  "This stage accepts only nodes published after all five pre-TUN gates completed. It does not rescan the subscription or filter nodes by protocol. Downloads use ordinary HTTPS without an explicit proxy, through the active LXBox VPN/TUN.": {
-    "value": "此阶段只接收通过前五个 TUN 前置关卡的节点。不重新扫描订阅，也不按协议筛选节点。下载使用普通 HTTPS 请求，不指定代理，由当前 LXBox VPN/TUN 接管。"
-  },
-  "Tunnel: %s": {
-    "value": "隧道：%s"
-  },
   "Handoff group: %s": {
     "value": "交接分组：%s"
   },
@@ -8318,9 +8309,6 @@
   "Passed all five pre-TUN gates: %d": {
     "value": "通过全部五个 TUN 前置关卡：%d"
   },
-  "Test %d passed nodes through TUN": {
-    "value": "通过 TUN 测试 %d 个已通过节点"
-  },
   "No nodes passed all pre-TUN stages.": {
     "value": "没有节点通过全部 TUN 前置阶段。"
   },
@@ -8329,39 +8317,6 @@
   },
   "Waiting: stages 1–5 have not completed or no node passed all five gates.": {
     "value": "等待中：第 1–5 阶段尚未完成，或没有节点通过全部五个关卡。"
-  },
-  "Start the LXBox VPN first.": {
-    "value": "请先启动 LXBox VPN。"
-  },
-  "Selected group changed; restart the pipeline.": {
-    "value": "所选分组已改变，请重新运行筛选流程。"
-  },
-  "Candidate list is stale (%d nodes missing). Restart the pipeline.": {
-    "value": "候选列表已过期（缺少 %d 个节点）。请重新运行筛选流程。"
-  },
-  "Starting final VPN/TUN stage for %d passed nodes…": {
-    "value": "正在对 %d 个已通过节点启动最终 VPN/TUN 阶段…"
-  },
-  "VPN/group/pipeline changed; final stage aborted.": {
-    "value": "VPN、分组或筛选流程发生变化，最终阶段已中止。"
-  },
-  "Could not activate passed node: %s": {
-    "value": "无法激活已通过的节点：%s"
-  },
-  "VPN/TUN test %d/%d: %s": {
-    "value": "VPN/TUN 测试 %d/%d：%s"
-  },
-  "Final VPN/TUN stage stopped: %s": {
-    "value": "最终 VPN/TUN 阶段已停止：%s"
-  },
-  "Test ended, but restoring the original node failed: %s": {
-    "value": "测试已结束，但恢复原节点失败：%s"
-  },
-  "Final VPN/TUN stage finished. Upstream stage results were not modified.": {
-    "value": "最终 VPN/TUN 阶段已完成。前置阶段的测试结果未被修改。"
-  },
-  "The stage coordinator must publish the final passed-node list through AutoHubProbeHandoff after stage 5. This screen never chooses replacement candidates.": {
-    "value": "第 5 阶段结束后，阶段协调器必须通过 AutoHubProbeHandoff 发布最终通过节点列表。此页面不会自行选择替代候选节点。"
   },
   "AutoHub TUN": {
     "value": "AutoHub TUN"
@@ -8402,51 +8357,73 @@
   "Node %d / %d": {
     "value": "节点 %d / %d"
   },
-  "Node egress verification failed; continuing.": {
-    "value": "节点出口验证失败，继续测试。"
-  },
-  "Node failed egress verification; continuing with the next node.": {
-    "value": "节点出口验证失败，继续测试下一个节点。"
-  },
-  "TUN download %d/%d: %s": {
-    "value": "TUN 下载测速 %d/%d：%s"
-  },
-  "VPN route changed; final stage aborted.": {
-    "value": "VPN 路由发生变化，最终阶段已中止。"
-  },
-  "All 1000-node groups completed. Pre-TUN passed: %d / %d · VPN/TUN passed: %d / %d.": {
-    "value": "所有节点分组已完成。通过前置测试：%d / %d · VPN/TUN 通过：%d / %d。"
-  },
   "AutoSubHub · stages 1–6": {
     "value": "AutoSubHub · 第 1–6 阶段"
-  },
-  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download through each tested candidate. VPN permission is requested only when Stage 6 starts. Results stay on this phone; no receipt upload or subscription modification.": {
-    "value": "自动六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 通过每个被测节点进行 Android VPN/TUN 实际下载。仅在第六阶段开始时请求 VPN 权限。结果仅保存在本机；不上传回执，也不修改订阅。"
-  },
-
-  "Group %d/%d completed all six stages: VPN/TUN passed %d / %d.": {
-    "value": "第 %d/%d 组完成六个阶段：VPN/TUN 通过 %d / %d。"
   },
   "Group %d/%d · %d/%d · %s · %s": {
     "value": "第 %d/%d 组 · %d/%d · %s · %s"
   },
-  "Group %d/%d · VPN/TUN %d/%d · %s": {
-    "value": "第 %d/%d 组 · VPN/TUN %d/%d · %s"
-  },
-  "Group %d/%d: no node passed the first five stages; skipping VPN/TUN.": {
-    "value": "第 %d/%d 组：前五阶段没有节点通过，跳过 VPN/TUN。"
-  },
-
   "Start automatic stages 1–6": {
     "value": "开始自动六阶段测试"
   },
   "Starting stages 1–6…": {
     "value": "正在开始第 1–6 阶段…"
   },
-  "VPN/TUN results: %d / %d passed": {
-    "value": "VPN/TUN 结果：%d / %d 通过"
-  },
   "Stage %s: %d/%d complete · %d passed · %d failed · %d pending": {
     "value": "阶段 %s：完成 %d/%d · 通过 %d · 失败 %d · 待测 %d"
+  },
+  "Group %d/%d: no node passed the first five stages; skipping Stage 6.": {
+    "value": "第 %d/%d 组：没有节点通过前五个阶段，跳过第六阶段。"
+  },
+  "Group %d/%d · Stage 6 %d/%d · %s": {
+    "value": "第 %d/%d 组 · 第六阶段 %d/%d · %s"
+  },
+  "Stage 6 · Worker %d · %s · %d / %d bytes · %s": {
+    "value": "第六阶段 · 工作线程 %d · %s · %d / %d 字节 · %s"
+  },
+  "Group %d/%d completed Stage 6: %d / %d passed the full 5 MiB download.": {
+    "value": "第 %d/%d 组完成第六阶段：%d / %d 个节点完整下载了 5 MiB。"
+  },
+  "All 1000-node groups completed. Pre-TUN passed: %d / %d · Stage 6 passed: %d / %d.": {
+    "value": "所有最多 1000 节点的分组均已完成。前五阶段通过：%d / %d · 第六阶段通过：%d / %d。"
+  },
+  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → Stage 6 worker download. Stage 6 uses up to 10 independent loopback proxy workers in the isolated sing-box core; it does not request VPN permission or switch the live VPN selector. Results stay on this phone; no receipt upload or subscription modification.": {
+    "value": "自动执行六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 第六阶段工作线程下载。第六阶段在独立 sing-box 核心中最多使用 10 个互相隔离的本地代理工作线程；不会请求 VPN 权限，也不会切换当前 VPN 选择器。结果仅保存在本机，不上传回执，也不修改订阅。"
+  },
+  "Stage 6 worker results: %d / %d passed": {
+    "value": "第六阶段工作线程结果：%d / %d 通过"
+  },
+  "The isolated probe core is not active. Start the six-stage pipeline to run Stage 6.": {
+    "value": "独立探测核心未运行。请启动六阶段流程以执行第六阶段。"
+  },
+  "Starting Stage 6 with up to 10 independent worker proxies for %d passed nodes…": {
+    "value": "正在启动第六阶段：为 %d 个通过筛选的节点启用最多 10 个独立代理工作线程…"
+  },
+  "Stage 6 node %d/%d: %s": {
+    "value": "第六阶段节点 %d/%d：%s"
+  },
+  "Stage 6: %d/%d complete · %d passed · %d failed": {
+    "value": "第六阶段：已完成 %d/%d · 通过 %d · 失败 %d"
+  },
+  "Stage 6 finished: %d / %d nodes downloaded the complete 5 MiB payload.": {
+    "value": "第六阶段完成：%d / %d 个节点完整下载了 5 MiB 数据。"
+  },
+  "Stage 6 stopped: %s": {
+    "value": "第六阶段已停止：%s"
+  },
+  "AutoSubHub · Stage 6 worker download": {
+    "value": "AutoSubHub · 第六阶段工作线程下载"
+  },
+  "This stage accepts only nodes that passed all five upstream gates. One isolated sing-box core runs up to 10 workers; each worker has its own selector and loopback proxy inbound, so tasks do not switch the live VPN selector.": {
+    "value": "此阶段只接收通过前五个阶段的节点。一个独立 sing-box 核心最多运行 10 个工作线程；每个线程都有自己的选择器和本地代理入口，因此任务之间不会切换当前 VPN 选择器。"
+  },
+  "Isolated probe core: %s": {
+    "value": "独立探测核心：%s"
+  },
+  "Test %d passed nodes with Stage 6 workers": {
+    "value": "使用第六阶段工作线程测试 %d 个通过筛选的节点"
+  },
+  "Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and proxy route until its current download finishes.": {
+    "value": "第六阶段只使用第一至第五阶段完成后移交的节点。每个工作线程在当前下载完成前始终使用自己的选择器和代理路由。"
   }
 }
