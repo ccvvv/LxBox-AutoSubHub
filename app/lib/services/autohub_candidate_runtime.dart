@@ -16,7 +16,7 @@ class AutoHubCandidateRuntime {
   String? _originalGroup;
   String? _originalNode;
 
-  bool get hasActiveSession => _session.hasSession;
+  bool get hasActiveSession => _session.hasSession || _home != null;
 
   Future<List<String>> install({
     required HomeController home,
