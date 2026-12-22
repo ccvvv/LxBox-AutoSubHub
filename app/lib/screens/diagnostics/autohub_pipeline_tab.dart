@@ -7,6 +7,7 @@ import '../../services/autohub_pipeline_coordinator.dart';
 import '../../services/autohub_subscription_source_repository.dart';
 import '../../services/autohub_candidate_runtime.dart';
 import '../../services/autohub_probe_handoff.dart';
+import '../../services/autohub_tun_stage_runner.dart';
 import '../../services/l10n/locale_controller.dart';
 
 /// Runs AutoSubHub stages 1–5 against the currently selected LXBox group.
@@ -29,6 +30,8 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       AutoHubPipelineCoordinator(home: widget.homeController);
   List<Map<String, dynamic>> _results = [];
   final List<Map<String, dynamic>> _liveResults = [];
+  List<Map<String, dynamic>> _tunResults = [];
+  final AutoHubTunStageRunner _tunRunner = AutoHubTunStageRunner();
   bool _running = false;
   String _status = getLocalText.s("Ready");
   String _activeTag = '';
@@ -83,12 +86,68 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
     await _loadSources();
   }
 
-  Future<void> _activateCandidatesForTun() async {
+  Future<void> _runTunStage() async {
+    final handoff = AutoHubProbeHandoff.instance;
+    if (!handoff.preTunCompleted || handoff.passedNodeTags.isEmpty || handoff.group == null) {
+      if (mounted) setState(() => _status = getLocalText.s("No nodes passed stages 1–5."));
+      return;
+    }
+    if (!widget.homeController.state.tunnelUp) {
+      if (mounted) setState(() => _status = getLocalText.s("Connect VPN to start the final TUN stage."));
+      return;
+    }
+
+    setState(() {
+      _running = true;
+      _activeStage = 'tun';
+      _index = 0;
+      _total = handoff.passedNodeTags.length;
+      _tunResults = [];
+      _status = getLocalText.s("Activating candidate config for real VPN/TUN testing…");
+    });
     try {
-      await AutoHubCandidateRuntime.instance.activateForTun(home: widget.homeController);
-      if (mounted) setState(() => _status = getLocalText.s("Candidate config active. Continue to Stage 6."));
+      final candidates = await AutoHubCandidateRuntime.instance.activateForTun(
+        home: widget.homeController,
+      );
+      final group = handoff.group;
+      if (group == null) throw StateError('The pre-TUN group is no longer available.');
+      final results = await _tunRunner.run(
+        home: widget.homeController,
+        group: group,
+        handoffRunId: handoff.runId,
+        candidateTags: candidates,
+        onProgress: (tag, index, total) {
+          if (!mounted) return;
+          setState(() {
+            _activeTag = tag;
+            _index = index;
+            _total = total;
+            _status = getLocalText.s("TUN download %d/%d · %s", index, total, tag);
+          });
+        },
+        onNodeCompleted: (result) {
+          if (!mounted) return;
+          setState(() => _tunResults.add(result));
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _tunResults = results;
+          final passed = results.where((item) => item['passed_tun'] == true).length;
+          _status = getLocalText.s("All six stages completed: %d / %d passed the real VPN/TUN test.", passed, results.length);
+        });
+      }
     } catch (error) {
-      if (mounted) setState(() => _status = getLocalText.s("Stage 6 activation failed: %s", error));
+      if (mounted) setState(() => _status = getLocalText.s("Stage 6 stopped: %s", error));
+    } finally {
+      if (AutoHubCandidateRuntime.instance.hasActiveSession) {
+        try {
+          await AutoHubCandidateRuntime.instance.restore();
+        } catch (error) {
+          if (mounted) setState(() => _status = getLocalText.s("Stage 6 finished, but restoring the original VPN config failed: %s", error));
+        }
+      }
+      if (mounted) setState(() => _running = false);
     }
   }
 
@@ -115,6 +174,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       _status = getLocalText.s("Starting stages 1–5…");
       _results = [];
       _liveResults.clear();
+      _tunResults = [];
       _index = 0;
       _total = 0;
       _activeTag = '';
@@ -158,10 +218,9 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       await AutoHubCandidateRuntime.instance.stopProbe();
       if (results.any((e) => e['passed_pre_tun'] == true)) {
         if (widget.homeController.state.tunnelUp) {
-          await AutoHubCandidateRuntime.instance.activateForTun(home: widget.homeController);
-          if (mounted) setState(() => _status = getLocalText.s("Stages 1–5 complete. Candidate config is ready for Stage 6."));
+          await _runTunStage();
         } else if (mounted) {
-          setState(() => _status = getLocalText.s("Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6."));
+          setState(() => _status = getLocalText.s("Stages 1–5 complete. Connect VPN, then run Stage 6 here."));
         }
       }
     } catch (error) {
@@ -178,8 +237,8 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   }
 
   Widget _buildStageProgress() {
-    const stages = <String>['tcp', 'singbox_proxy', 'applications', 'streaming', 'proxy_download'];
-    const labels = <String>['TCP', 'Sing-box', 'Apps', 'Streaming', 'Download'];
+    const stages = <String>['tcp', 'singbox_proxy', 'applications', 'streaming', 'proxy_download', 'tun'];
+    const labels = <String>['TCP', 'Sing-box', 'Apps', 'Streaming', 'Download', 'VPN/TUN'];
     final active = stages.indexOf(_activeStage);
     return Wrap(spacing: 6, runSpacing: 6, children: [
       for (var i = 0; i < stages.length; i++)
@@ -272,13 +331,25 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         if (AutoHubProbeHandoff.instance.preTunCompleted &&
             AutoHubProbeHandoff.instance.passedNodeTags.isNotEmpty &&
             state.tunnelUp &&
-            !AutoHubCandidateRuntime.instance.hasActiveSession) ...[
+            !_running) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: _running ? null : _activateCandidatesForTun,
+            onPressed: _runTunStage,
             icon: const Icon(Icons.vpn_key),
-            label: Text(getLocalText.s("Activate candidates for Stage 6 TUN test")),
+            label: Text(getLocalText.s("Run final VPN/TUN stage")),
           ),
+        ],
+        if (_tunResults.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(getLocalText.s("VPN/TUN results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
+          for (final result in _tunResults)
+            ListTile(
+              dense: true,
+              leading: Icon(result['passed_tun'] == true ? Icons.check_circle_outline : Icons.error_outline),
+              title: Text('${result['tag'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${result['error'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
+              trailing: Text(_speed(result['speed_bps'])),
+            ),
         ],
         if (AutoHubCandidateRuntime.instance.hasActiveSession) ...[
           const SizedBox(height: 8),
