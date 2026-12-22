@@ -142,8 +142,8 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
     final candidates = _handoff.passedNodeTags;
     final state = _home.state;
 
-    if (candidates.isEmpty || group == null) {
-      setState(() => _status = 'Waiting: no completed stage 1–5 candidate list.');
+    if (!_handoff.preTunCompleted || candidates.isEmpty || group == null) {
+      setState(() => _status = 'Waiting: stages 1–5 have not completed or no node passed all five gates.');
       return;
     }
     if (!state.tunnelUp) {
@@ -243,18 +243,19 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'This stage accepts only nodes published by the completed '
-              'pre-TUN stages. It does not rescan the subscription or filter '
+              'This stage accepts only nodes published after all five pre-TUN gates completed. '
+              'It does not rescan the subscription or filter '
               'nodes by protocol. Downloads use ordinary HTTPS without an '
               'explicit proxy, through the active LXBox VPN/TUN.',
             ),
             const SizedBox(height: 12),
             Text('Tunnel: ${_home.state.tunnelUp ? "Connected" : "Disconnected"}'),
             Text('Handoff group: ${_handoff.group ?? "—"}'),
-            Text('Passed candidates from stages 1–5: ${nodes.length}'),
+            Text('Pre-TUN pipeline complete: ${_handoff.preTunCompleted ? "Yes" : "No"}'),
+            Text('Passed all five pre-TUN gates: ${nodes.length}'),
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: _running || nodes.isEmpty ? null : _run,
+              onPressed: _running || !_handoff.preTunCompleted || nodes.isEmpty ? null : _run,
               icon: const Icon(Icons.play_arrow),
               label: Text(_running
                   ? 'Testing…'
