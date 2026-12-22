@@ -7,10 +7,11 @@ import 'network_quality_tab.dart';
 import 'path_mtu_tab.dart';
 import 'stun_tab.dart';
 import 'url_check_tab.dart';
+import 'autohub_tun_probe_tab.dart';
 import '../../widgets/focus_safe_tab_bar_view.dart';
 
 /// §687 — вкладки раздела Diagnostics в порядке показа.
-enum DiagnosticsTab { urlCheck, stun, networkQuality, speedTest, pathMtu }
+enum DiagnosticsTab { urlCheck, stun, networkQuality, speedTest, pathMtu, autoHubTunProbe }
 
 /// §687 — раздел Diagnostics: URL Check | STUN [UDP] (§774) | Network Quality (§778) | Speed Test | Path MTU (§725). Вкладки держат
 /// состояние при переключении (идущий тест не обрывается).
@@ -58,6 +59,10 @@ class DiagnosticsScreen extends StatelessWidget {
                 icon: const Icon(Icons.straighten),
                 text: getLocalText.s("Path MTU"),
               ),
+              const Tab(
+                icon: Icon(Icons.vpn_lock_outlined),
+                text: 'AutoHub TUN',
+              ),
             ],
           ),
         ),
@@ -68,6 +73,7 @@ class DiagnosticsScreen extends StatelessWidget {
             NetworkQualityTab(homeController: homeController),
             SpeedTestScreen(homeController: homeController, embedded: true),
             const PathMtuTab(),
+            AutoHubTunProbeTab(homeController: homeController),
           ],
         ),
       ),
