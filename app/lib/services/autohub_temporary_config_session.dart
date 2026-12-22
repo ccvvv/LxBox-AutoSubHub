@@ -25,6 +25,7 @@ class AutoHubTemporaryConfigSession {
   String? _sessionId;
   String? _marker;
   bool _installed = false;
+  bool _startedVpnForSession = false;
 
   bool get isInstalled => _installed;
   bool get hasSession => _sessionId != null;
@@ -35,6 +36,7 @@ class AutoHubTemporaryConfigSession {
     required String sessionId,
     required String config,
     required String liveMarker,
+    required bool tunnelWasUp,
   }) async {
     if (_sessionId != null) {
       throw StateError('A temporary config session is already active.');
@@ -51,9 +53,13 @@ class AutoHubTemporaryConfigSession {
       if (!accepted) {
         throw StateError('Background process rejected the temporary config.');
       }
-      final requested = await _vpn.reloadVPN();
-      if (!requested) {
-        throw StateError('VPN reload request was not accepted.');
+      if (tunnelWasUp) {
+        final requested = await _vpn.reloadVPN();
+        if (!requested) throw StateError('VPN reload request was not accepted.');
+      } else {
+        _startedVpnForSession = true;
+        final started = await _vpn.startVPN();
+        if (!started) throw StateError('Android VPN start was not accepted; permission may be required.');
       }
       await _waitForLiveConfig((raw) => raw.contains(liveMarker));
       _installed = true;
@@ -89,8 +95,12 @@ class AutoHubTemporaryConfigSession {
   Future<void> _rollback(String sessionId, String marker) async {
     try {
       final cleared = await _channel.clearProbeConfig(sessionId);
-      if (cleared && await _vpn.reloadVPN()) {
-        await _waitForLiveConfig((raw) => !raw.contains(marker));
+      if (cleared) {
+        if (_startedVpnForSession) {
+          await _vpn.stopVPN();
+        } else if (await _vpn.reloadVPN()) {
+          await _waitForLiveConfig((raw) => !raw.contains(marker));
+        }
       }
     } finally {
       // Keep ownership if native still reports a temporary config. A caller
@@ -117,5 +127,6 @@ class AutoHubTemporaryConfigSession {
     _sessionId = null;
     _marker = null;
     _installed = false;
+    _startedVpnForSession = false;
   }
 }
