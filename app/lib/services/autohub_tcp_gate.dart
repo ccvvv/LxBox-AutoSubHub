@@ -45,7 +45,7 @@ class AutoHubTcpGate {
     'snell-udp',
   };
 
-  Future<AutoHubTcpGateResult> test(String tag) async {
+  Future<AutoHubTcpGateResult> test(String tag, {Map<String, dynamic>? candidateOutbound}) async {
     if (tag.trim().isEmpty) {
       return const AutoHubTcpGateResult(
         status: 'invalid_tag',
@@ -53,15 +53,17 @@ class AutoHubTcpGate {
       );
     }
 
-    final config = await _channel.getOutboundConfig(tag);
-    if (config == null) {
+    final config = candidateOutbound == null
+        ? await _channel.getOutboundConfig(tag)
+        : null;
+    if (candidateOutbound == null && config == null) {
       return const AutoHubTcpGateResult(
         status: 'config_unavailable',
         error: 'Cannot read the running outbound effective config',
       );
     }
 
-    final effective = config.effective;
+    final effective = candidateOutbound ?? config!.effective;
     final type = (effective['type'] ?? '').toString().toLowerCase();
     if (type.isEmpty) {
       return const AutoHubTcpGateResult(
@@ -72,7 +74,7 @@ class AutoHubTcpGate {
 
     // A chain hop must not be tested as though its peer endpoint were direct.
     final chained = (effective['detour']?.toString().trim().isNotEmpty ?? false) ||
-        config.changes.any((change) =>
+        (config?.changes ?? const []).any((change) =>
             change.by.type == CcConfigChangeBy.typeChain ||
             change.by.type == CcConfigChangeBy.typeChainRewrite);
     if (chained || type == 'chain-hop') {
