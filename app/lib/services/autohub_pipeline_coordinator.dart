@@ -234,8 +234,16 @@ class AutoHubPipelineCoordinator {
     required void Function(String, String, int, int)? onProgress,
     required Future<void> Function(_AutoHubNodeRun node) test,
   }) async {
-    // Bounded batches preserve a hard stage barrier: the next stage cannot
-    // begin until every eligible node in this stage has finished.
+    // Empty stages are valid: if the previous gate passed no nodes, skip this
+    // stage without creating an empty Future.wait or reporting fake progress.
+    if (eligible.isEmpty) return;
+    if (concurrency <= 0) {
+      throw ArgumentError.value(concurrency, 'concurrency', 'Must be greater than zero');
+    }
+
+    // Concurrency is a ceiling, not a required batch size. The final batch may
+    // contain fewer nodes, and each batch completes before the next one starts.
+    // This preserves the hard stage barrier even for 1..(concurrency - 1) nodes.
     for (var offset = 0; offset < eligible.length; offset += concurrency) {
       final end = (offset + concurrency).clamp(0, eligible.length).toInt();
       final batch = eligible.sublist(offset, end);
