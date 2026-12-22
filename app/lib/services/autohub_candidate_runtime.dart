@@ -141,7 +141,10 @@ class AutoHubCandidateRuntime {
     if (!_session.hasSession) {
       throw StateError('The live Stage 6 TUN session is not active.');
     }
-    return _probeChannel.selectOutbound(selectorTag, nodeTag);
+    final selected = await _probeChannel.selectOutbound(selectorTag, nodeTag);
+    if (!selected) return false;
+    final group = await _probeChannel.getGroup(selectorTag);
+    return group != null && group.selected == nodeTag;
   }
 
   Future<List<String>> install({
