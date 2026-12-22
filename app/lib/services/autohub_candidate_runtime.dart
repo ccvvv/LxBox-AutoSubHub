@@ -5,9 +5,10 @@ import 'autohub_candidate_config_builder.dart';
 import 'autohub_probe_handoff.dart';
 import 'autohub_temporary_config_session.dart';
 
-/// Process-wide owner for the candidate config shared by the Stage 1–5 and
-/// Stage 6 diagnostics tabs. The temporary config is restored after Stage 6
-/// or by the explicit recovery action in the Stage 1–5 tab.
+/// Process-wide owner for the immutable candidate snapshot and isolated probe
+/// core shared by stages 1–6. The worker-proxy Stage 6 path leaves the user's
+/// live VPN config and selector untouched. Legacy temporary-config recovery
+/// remains available for the separate manual install action.
 class AutoHubCandidateRuntime {
   AutoHubCandidateRuntime._();
 
@@ -101,8 +102,8 @@ class AutoHubCandidateRuntime {
     return started.runId;
   }
 
-  /// After stages 1–5 have stopped the isolated core, temporarily install the
-  /// candidate config into the real VPN core for Stage 6 TUN measurements.
+  /// Legacy manual path: temporarily install the candidate config into the
+  /// real VPN core. The six-stage pipeline no longer calls this for Stage 6.
   Future<List<String>> activateForTun({required HomeController home}) async {
     final built = _built;
     if (built == null || _probeRunId != null) {
