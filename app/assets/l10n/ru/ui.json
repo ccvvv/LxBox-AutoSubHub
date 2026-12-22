@@ -8794,5 +8794,8 @@
   },
   "VPN/TUN results: %d / %d passed": {
     "value": "Результаты VPN/TUN: пройдено %d / %d"
+  },
+  "Stage %s: %d/%d complete · %d passed · %d failed · %d pending": {
+    "value": "Этап %s: завершено %d/%d · успешно %d · ошибок %d · ожидают %d"
   }
 }
