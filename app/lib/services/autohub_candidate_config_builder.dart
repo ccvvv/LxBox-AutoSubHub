@@ -5,6 +5,8 @@ import '../controllers/subscription_controller.dart';
 import '../models/server_list.dart';
 import '../models/tls_policy.dart';
 import 'autohub_subscription_source_repository.dart';
+import 'autohub_canonical_candidate_repository.dart';
+import 'subscription/sources.dart' show FetchResult, parseFetched;
 
 /// Builds a diagnostic-only sing-box config from selected external sources.
 ///
@@ -26,11 +28,12 @@ class AutoHubCandidateConfigBuilder {
 
   Future<AutoHubCandidateConfig> build({
     required List<String> sourceIds,
+    AutoHubCanonicalCandidateSnapshot? canonicalSnapshot,
     bool refresh = true,
   }) async {
     final selected = sourceIds.map((id) => id.trim()).where((id) => id.isNotEmpty).toSet();
-    if (selected.isEmpty) {
-      throw ArgumentError('Select at least one external subscription source.');
+    if (selected.isEmpty && canonicalSnapshot == null) {
+      throw ArgumentError('Select an external source or load the official candidate pool.');
     }
     if (_subscriptions.stale) {
       throw StateError('The subscription workspace changed; reopen Diagnostics.');
@@ -46,6 +49,48 @@ class AutoHubCandidateConfigBuilder {
     final candidateLists = <ServerList>[];
     final sourceNodeCounts = <String, int>{};
     final prefixes = <String>[];
+    const canonicalPrefix = 'ah_official_';
+    final canonicalNodeIdsByEmittedTag = <String, String>{};
+    final canonicalUnmappedNodeIds = <String, String>{};
+
+    if (canonicalSnapshot != null) {
+      final feedText = utf8.decode(canonicalSnapshot.lxboxFeedBytes);
+      final parsed = parseFetched(FetchResult(feedText));
+      final canonicalNodes = parsed.nodes
+          .where((node) => !node.isGroup && !node.isAddressless)
+          .toList(growable: false);
+      final parsedTags = <String>{};
+      for (final node in canonicalNodes) {
+        if (!parsedTags.add(node.tag) ||
+            !canonicalSnapshot.nodeIdsByOutboundTag.containsKey(node.tag)) {
+          throw StateError(
+            'The official LxBox feed contains a duplicate or unmapped outbound.',
+          );
+        }
+      }
+      if (canonicalNodes.length != canonicalSnapshot.exportedNodeCount) {
+        throw StateError(
+          'LxBox parser emitted ${canonicalNodes.length} of '
+          '${canonicalSnapshot.exportedNodeCount} verified official outbounds.',
+        );
+      }
+      prefixes.add(canonicalPrefix);
+      sourceNodeCounts['autohub-official-candidate'] =
+          canonicalSnapshot.candidateNodeCount;
+      candidateLists.add(
+        UserServer(
+          id: 'autohub_official_candidate',
+          name: 'AutoSubHub official candidate pool',
+          enabled: true,
+          tagPrefix: canonicalPrefix,
+          detourPolicy: DetourPolicy.defaults,
+          tls: TlsPolicy.none,
+          rawBody: feedText,
+          nodes: canonicalNodes,
+        ),
+      );
+      canonicalUnmappedNodeIds.addAll(canonicalSnapshot.unsupportedNodeIds);
+    }
 
     for (final sourceId in selected) {
       final source = byId[sourceId]!;
@@ -83,6 +128,38 @@ class AutoHubCandidateConfigBuilder {
     }
 
     final built = await _subscriptions.buildProbeConfig(candidateLists: candidateLists);
+    if (canonicalSnapshot != null) {
+      final seenCanonicalOutboundTags = <String>{};
+      for (final entry in built.nodeByEmittedTag.entries) {
+        if (!entry.key.startsWith(canonicalPrefix)) continue;
+        final originalTag = entry.value.tag;
+        final nodeId = canonicalSnapshot.nodeIdsByOutboundTag[originalTag];
+        if (nodeId == null || !seenCanonicalOutboundTags.add(originalTag)) {
+          throw StateError(
+            'The official candidate tag-to-node_id mapping is missing or ambiguous.',
+          );
+        }
+        canonicalNodeIdsByEmittedTag[entry.key] = nodeId;
+      }
+      for (final entry in canonicalSnapshot.nodeIdsByOutboundTag.entries) {
+        if (!seenCanonicalOutboundTags.contains(entry.key)) {
+          canonicalUnmappedNodeIds[entry.value] =
+              'verified_outbound_not_emitted_by_lxbox_builder';
+        }
+      }
+      if (canonicalNodeIdsByEmittedTag.length !=
+          canonicalSnapshot.exportedNodeCount - canonicalUnmappedNodeIds.length +
+              canonicalSnapshot.unsupportedNodeCount) {
+        // The complete canonical coverage is checked below against the sidecar.
+        final mappedIds = canonicalNodeIdsByEmittedTag.values.toSet();
+        final missingIds = canonicalSnapshot.nodeIdsByOutboundTag.values
+            .where((id) => !mappedIds.contains(id))
+            .toSet();
+        if (missingIds.length != canonicalUnmappedNodeIds.length) {
+          throw StateError('Official candidate identity coverage is inconsistent.');
+        }
+      }
+    }
     final candidateTags = built.nodeByEmittedTag.keys
         .where((tag) => prefixes.any(tag.startsWith))
         .toList(growable: false);
@@ -164,6 +241,10 @@ class AutoHubCandidateConfigBuilder {
       workerPorts: List.unmodifiable(ports),
       workerSelectorTags: List.unmodifiable(selectorTags),
       workerInboundTags: List.unmodifiable(inboundTags),
+      canonicalSnapshot: canonicalSnapshot,
+      canonicalNodeIdsByEmittedTag:
+          Map.unmodifiable(canonicalNodeIdsByEmittedTag),
+      canonicalUnmappedNodeIds: Map.unmodifiable(canonicalUnmappedNodeIds),
     );
   }
 
@@ -206,6 +287,9 @@ class AutoHubCandidateConfig {
     required this.workerPorts,
     required this.workerSelectorTags,
     required this.workerInboundTags,
+    this.canonicalSnapshot,
+    this.canonicalNodeIdsByEmittedTag = const {},
+    this.canonicalUnmappedNodeIds = const {},
   });
 
   final String configJson;
@@ -216,4 +300,9 @@ class AutoHubCandidateConfig {
   final List<int> workerPorts;
   final List<String> workerSelectorTags;
   final List<String> workerInboundTags;
+  final AutoHubCanonicalCandidateSnapshot? canonicalSnapshot;
+  final Map<String, String> canonicalNodeIdsByEmittedTag;
+  final Map<String, String> canonicalUnmappedNodeIds;
+
+  bool get isCanonicalAutoHubRun => canonicalSnapshot != null;
 }
