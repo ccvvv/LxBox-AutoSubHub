@@ -8,10 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../vpn/platform_channels.dart';
-import '../../vpn/cc_channel.dart';
 
 import '../../controllers/home_controller.dart';
 import '../../services/autohub_probe_handoff.dart';
+import '../../services/autohub_tun_egress_verifier.dart';
 import '../../services/l10n/locale_controller.dart';
 
 /// Final AutoSubHub stage: test only the candidates handed off by stages 1–5
@@ -46,9 +46,9 @@ class _TunProbeResult {
 class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   static const int _maxBytes = 1024 * 1024;
   static const Duration _timeout = Duration(seconds: 15);
-  static const String _egressIpUrl = 'https://api64.ipify.org?format=json';
   static const String _storageKey = 'autohub_local_tun_results_v1';
   final AutoHubProbeHandoff _handoff = AutoHubProbeHandoff.instance;
+  final AutoHubTunEgressVerifier _egressVerifier = AutoHubTunEgressVerifier();
 
   bool _running = false;
   String _status = getLocalText.s("Waiting for stages 1–5.");
@@ -135,66 +135,8 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
     }
   }
 
-  String _parseEgressIp(String body) {
-    final decoded = jsonDecode(body);
-    final raw = decoded is Map ? decoded['ip']?.toString() : null;
-    final address = raw == null ? null : InternetAddress.tryParse(raw.trim());
-    if (address == null) {
-      throw StateError('Egress IP response is invalid');
-    }
-    return address.address;
-  }
-
-  Future<String> _readOutboundEgressIp(String tag) async {
-    final result = await CcChannel.instance.getUrlViaOutbound(
-      tag,
-      link: _egressIpUrl,
-      timeoutMs: 8000,
-      maxBytes: 1024,
-      userAgent: 'LXBox-AutoSubHub-Route-Check/1',
-    );
-    if (!result.ok || result.status != HttpStatus.ok || result.truncated) {
-      throw StateError(
-        'Selected outbound egress check failed: HTTP ${result.status} ${result.error}',
-      );
-    }
-    return _parseEgressIp(result.content);
-  }
-
-  Future<String> _readTunEgressIp() async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-    try {
-      final request = await client.getUrl(Uri.parse(_egressIpUrl))
-          .timeout(const Duration(seconds: 8));
-      request.followRedirects = false;
-      request.headers
-        ..set(HttpHeaders.cacheControlHeader, 'no-cache, no-store')
-        ..set(HttpHeaders.acceptEncodingHeader, 'identity')
-        ..set(HttpHeaders.userAgentHeader, 'LXBox-AutoSubHub-Route-Check/1');
-      final response = await request.close().timeout(const Duration(seconds: 8));
-      if (response.statusCode != HttpStatus.ok) {
-        throw StateError('TUN egress check returned HTTP ${response.statusCode}');
-      }
-      final body = await utf8.decoder.bind(response).join()
-          .timeout(const Duration(seconds: 8));
-      return _parseEgressIp(body);
-    } finally {
-      client.close(force: true);
-    }
-  }
-
-  /// Compare the selected outbound's own exit IP with an ordinary HttpClient
-  /// request. The latter must traverse Android VPNService/TUN. This is a
-  /// routing-attribution check only; the IP is never scored or quality-filtered.
-  Future<void> _verifySelectedEgress(String tag) async {
-    final outboundIp = await _readOutboundEgressIp(tag);
-    final tunIp = await _readTunEgressIp();
-    if (outboundIp != tunIp) {
-      throw StateError(
-        'TUN egress does not match selected outbound (outbound=$outboundIp, tun=$tunIp)',
-      );
-    }
-  }
+  Future<void> _verifySelectedEgress(String tag) =>
+      _egressVerifier.verifySelectedEgress(tag);
 
   Future<_TunProbeResult> _measure(String tag) async {
     final client = HttpClient()
