@@ -8284,5 +8284,113 @@
   },
   "Copy added below the subscription, turned off: %s": {
     "value": "副本已添加到订阅下方，处于关闭状态：%s"
+  },
+  "AutoSubHub · stages 1–5": {
+    "value": "AutoSubHub · 第 1–5 阶段"
+  },
+  "Sequential node screening: physical TCP preflight → sing-box outbound → 3 of 9 application sites → 1 explicit streaming verdict → proxy download. Results stay on this phone. No receipt upload or subscription modification.": {
+    "value": "按顺序筛选节点：物理 TCP 预检 → sing-box 出站代理 → 9 个应用站点中通过 3 个 → 至少 1 个流媒体明确判定 → 代理下载测速。结果仅保存在本机，不上传回执，也不修改订阅。"
+  },
+  "VPN: %s": {
+    "value": "VPN：%s"
+  },
+  "Group: %s": {
+    "value": "分组：%s"
+  },
+  "Nodes in group: %d": {
+    "value": "分组中的节点数：%d"
+  },
+  "Testing…": {
+    "value": "测试中…"
+  },
+  "Start stages 1–5": {
+    "value": "开始第 1–5 阶段"
+  },
+  "Connect VPN and select a group with nodes first.": {
+    "value": "请先连接 VPN，并选择一个包含节点的分组。"
+  },
+  "Starting stages 1–5…": {
+    "value": "正在启动第 1–5 阶段…"
+  },
+  "Completed: %d / %d passed stages 1–5.": {
+    "value": "已完成：%d / %d 个节点通过第 1–5 阶段。"
+  },
+  "Local results: %d / %d passed": {
+    "value": "本地结果：%d / %d 个通过"
+  },
+  "Waiting for stages 1–5.": {
+    "value": "等待第 1–5 阶段完成。"
+  },
+  "AutoSubHub · Final VPN/TUN stage": {
+    "value": "AutoSubHub · 最终 VPN/TUN 阶段"
+  },
+  "This stage accepts only nodes published after all five pre-TUN gates completed. It does not rescan the subscription or filter nodes by protocol. Downloads use ordinary HTTPS without an explicit proxy, through the active LXBox VPN/TUN.": {
+    "value": "此阶段只接收通过前五个 TUN 前置关卡的节点。不重新扫描订阅，也不按协议筛选节点。下载使用普通 HTTPS 请求，不指定代理，由当前 LXBox VPN/TUN 接管。"
+  },
+  "Tunnel: %s": {
+    "value": "隧道：%s"
+  },
+  "Handoff group: %s": {
+    "value": "交接分组：%s"
+  },
+  "Pre-TUN pipeline complete: %s": {
+    "value": "TUN 前置流程已完成：%s"
+  },
+  "Passed all five pre-TUN gates: %d": {
+    "value": "通过全部五个 TUN 前置关卡：%d"
+  },
+  "Test %d passed nodes through TUN": {
+    "value": "通过 TUN 测试 %d 个已通过节点"
+  },
+  "No nodes passed all pre-TUN stages.": {
+    "value": "没有节点通过全部 TUN 前置阶段。"
+  },
+  "%d nodes received from stages 1–5.": {
+    "value": "从第 1–5 阶段接收到 %d 个节点。"
+  },
+  "Waiting: stages 1–5 have not completed or no node passed all five gates.": {
+    "value": "等待中：第 1–5 阶段尚未完成，或没有节点通过全部五个关卡。"
+  },
+  "Start the LXBox VPN first.": {
+    "value": "请先启动 LXBox VPN。"
+  },
+  "Selected group changed; restart the pipeline.": {
+    "value": "所选分组已改变，请重新运行筛选流程。"
+  },
+  "Candidate list is stale (%d nodes missing). Restart the pipeline.": {
+    "value": "候选列表已过期（缺少 %d 个节点）。请重新运行筛选流程。"
+  },
+  "Starting final VPN/TUN stage for %d passed nodes…": {
+    "value": "正在对 %d 个已通过节点启动最终 VPN/TUN 阶段…"
+  },
+  "VPN/group/pipeline changed; final stage aborted.": {
+    "value": "VPN、分组或筛选流程发生变化，最终阶段已中止。"
+  },
+  "Could not activate passed node: %s": {
+    "value": "无法激活已通过的节点：%s"
+  },
+  "VPN/TUN test %d/%d: %s": {
+    "value": "VPN/TUN 测试 %d/%d：%s"
+  },
+  "VPN route or selected node changed; final stage aborted.": {
+    "value": "VPN 路由或所选节点发生变化，最终阶段已中止。"
+  },
+  "Final VPN/TUN stage stopped: %s": {
+    "value": "最终 VPN/TUN 阶段已停止：%s"
+  },
+  "Test ended, but restoring the original node failed: %s": {
+    "value": "测试已结束，但恢复原节点失败：%s"
+  },
+  "Final VPN/TUN stage finished. Upstream stage results were not modified.": {
+    "value": "最终 VPN/TUN 阶段已完成。前置阶段的测试结果未被修改。"
+  },
+  "The stage coordinator must publish the final passed-node list through AutoHubProbeHandoff after stage 5. This screen never chooses replacement candidates.": {
+    "value": "第 5 阶段结束后，阶段协调器必须通过 AutoHubProbeHandoff 发布最终通过节点列表。此页面不会自行选择替代候选节点。"
+  },
+  "AutoHub TUN": {
+    "value": "AutoHub TUN"
+  },
+  "AutoHub Probe": {
+    "value": "AutoHub 探测"
   }
 }
