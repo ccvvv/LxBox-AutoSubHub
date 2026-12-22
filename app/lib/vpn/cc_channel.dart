@@ -1301,6 +1301,25 @@ class CcChannel {
   Future<bool> closeConnections() async =>
       await _methods.invokeMethod<bool>(_CcMethods.ccCloseConnections) ?? false;
 
+  /// Install a diagnostic-only config in the :bg process memory.
+  /// The caller must reload the running core after this succeeds and clear it
+  /// in a finally block before restoring the saved configuration.
+  Future<bool> setProbeConfig(String sessionId, String config) async =>
+      await _methods.invokeMethod<bool>(_CcMethods.setProbeConfig, {
+        'sessionId': sessionId,
+        'config': config,
+      }) ??
+      false;
+
+  Future<bool> clearProbeConfig(String sessionId) async =>
+      await _methods.invokeMethod<bool>(_CcMethods.clearProbeConfig, {
+        'sessionId': sessionId,
+      }) ??
+      false;
+
+  Future<bool> hasProbeConfig() async =>
+      await _methods.invokeMethod<bool>(_CcMethods.hasProbeConfig) ?? false;
+
   Future<void> _invoke(String method) async {
     try {
       await _methods.invokeMethod<void>(method);
