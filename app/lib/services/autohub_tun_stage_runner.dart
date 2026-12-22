@@ -12,6 +12,7 @@ import 'autohub_probe_handoff.dart';
 /// own selector, verifies egress through its own proxy, then downloads the
 /// complete payload before taking another node. No live VPN selector is used.
 class AutoHubTunStageRunner {
+  static bool _stage6Running = false;
   static const int _downloadBytes = 5 * 1024 * 1024;
   static const Duration _downloadDeadline = Duration(seconds: 10);
   static const Duration _egressDeadline = Duration(seconds: 5);
@@ -31,89 +32,99 @@ class AutoHubTunStageRunner {
     void Function(int worker, String tag, int bytes, int elapsedMs, int speedBps)?
         onNodeProgress,
   }) async {
-    final handoff = AutoHubProbeHandoff.instance;
-    if (handoff.runId != handoffRunId || !handoff.preTunCompleted) {
-      throw StateError('Stage 1–5 handoff changed before Stage 6.');
+    if (_stage6Running) {
+      throw StateError('A Stage 6 worker batch is already active.');
     }
-    if (AutoHubCandidateRuntime.instance.activeProbeRunId != probeRunId) {
-      throw StateError('The isolated sing-box probe core is not active for Stage 6.');
-    }
-
-    final eligible = handoff.passedNodeTags.toSet();
-    final candidates = candidateTags
-        .where((tag) => eligible.contains(tag))
-        .toList(growable: false);
-    if (candidates.isEmpty) {
-      throw StateError('No nodes passed all five upstream stages.');
-    }
-
-    final workerCount = math.min(
-      candidates.length,
-      math.min(
-        10,
-        math.min(workerPorts.length, workerSelectorTags.length),
-      ),
-    );
-    if (workerCount <= 0) {
-      throw StateError('No Stage 6 worker proxy endpoints are configured.');
-    }
-
-    final results = List<Map<String, dynamic>?>.filled(candidates.length, null);
-    var nextIndex = 0;
-    var completed = 0;
-    var passed = 0;
-    var failed = 0;
-    onStageProgress?.call(0, 0, 0, candidates.length);
-
-    void record(int index, Map<String, dynamic> result) {
-      results[index] = result;
-      completed++;
-      if (result['passed_tun'] == true) {
-        passed++;
-      } else {
-        failed++;
+    _stage6Running = true;
+    try {
+      final handoff = AutoHubProbeHandoff.instance;
+      if (handoff.runId != handoffRunId || !handoff.preTunCompleted) {
+        throw StateError('Stage 1–5 handoff changed before Stage 6.');
       }
-      onNodeCompleted?.call(result);
-      onStageProgress?.call(completed, passed, failed, candidates.length);
-    }
-
-    Future<void> workerLoop(int worker) async {
-      while (true) {
-        final index = nextIndex++;
-        if (index >= candidates.length) return;
-        final tag = candidates[index];
-        onProgress?.call(tag, index + 1, candidates.length);
-
-        Map<String, dynamic> result;
-        try {
-          result = await _testOne(
-            worker: worker,
-            tag: tag,
-            runId: probeRunId,
-            selectorTag: workerSelectorTags[worker],
-            port: workerPorts[worker],
-            onProgress: (bytes, elapsedMs, speedBps) {
-              onNodeProgress?.call(worker, tag, bytes, elapsedMs, speedBps);
-            },
-          );
-        } catch (error) {
-          result = _failure(tag, 'Worker error: $error');
+      if (AutoHubCandidateRuntime.instance.activeProbeRunId != probeRunId) {
+        throw StateError('The isolated sing-box probe core is not active for Stage 6.');
+      }
+  
+      final eligible = handoff.passedNodeTags.toSet();
+      final candidates = candidateTags
+          .where((tag) => eligible.contains(tag))
+          .toList(growable: false);
+      if (candidates.isEmpty) {
+        throw StateError('No nodes passed all five upstream stages.');
+      }
+  
+      final workerCount = math.min(
+        candidates.length,
+        math.min(
+          10,
+          math.min(workerPorts.length, workerSelectorTags.length),
+        ),
+      );
+      if (workerCount <= 0) {
+        throw StateError('No Stage 6 worker proxy endpoints are configured.');
+      }
+  
+      final results = List<Map<String, dynamic>?>.filled(candidates.length, null);
+      var nextIndex = 0;
+      var completed = 0;
+      var passed = 0;
+      var failed = 0;
+      onStageProgress?.call(0, 0, 0, candidates.length);
+  
+      void record(int index, Map<String, dynamic> result) {
+        results[index] = result;
+        completed++;
+        if (result['passed_tun'] == true) {
+          passed++;
+        } else {
+          failed++;
         }
-        record(index, result);
+        onNodeCompleted?.call(result);
+        onStageProgress?.call(completed, passed, failed, candidates.length);
       }
+  
+      Future<void> workerLoop(int worker) async {
+        while (true) {
+          final index = nextIndex++;
+          if (index >= candidates.length) return;
+          final tag = candidates[index];
+          onProgress?.call(tag, index + 1, candidates.length);
+  
+          Map<String, dynamic> result;
+          try {
+            result = await _testOne(
+              worker: worker,
+              tag: tag,
+              runId: probeRunId,
+              selectorTag: workerSelectorTags[worker],
+              port: workerPorts[worker],
+              onProgress: (bytes, elapsedMs, speedBps) {
+                onNodeProgress?.call(worker, tag, bytes, elapsedMs, speedBps);
+              },
+            );
+          } catch (error) {
+            result = _failure(tag, 'Worker error: $error');
+          }
+          record(index, result);
+        }
+      }
+  
+      await Future.wait([
+        for (var worker = 0; worker < workerCount; worker++) workerLoop(worker),
+      ]);
+  
+      if (AutoHubCandidateRuntime.instance.activeProbeRunId != probeRunId) {
+        throw StateError('The Stage 6 probe core stopped during the worker batch.');
+      }
+      return [
+        for (final result in results)
+          if (result != null) result,
+      ];
+  
+  
+    } finally {
+      _stage6Running = false;
     }
-
-    await Future.wait([
-      for (var worker = 0; worker < workerCount; worker++) workerLoop(worker),
-    ]);
-
-    if (AutoHubCandidateRuntime.instance.activeProbeRunId != probeRunId) {
-      throw StateError('The Stage 6 probe core stopped during the worker batch.');
-    }
-    return [
-      for (final result in results)
-        if (result != null) result,
-    ];
   }
 
   Future<Map<String, dynamic>> _testOne({
