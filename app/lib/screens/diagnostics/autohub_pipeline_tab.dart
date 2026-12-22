@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/home_controller.dart';
 import '../../services/autohub_pipeline_coordinator.dart';
+import '../../services/l10n/locale_controller.dart';
 
 /// Runs AutoSubHub stages 1–5 against the currently selected LXBox group.
 class AutoHubPipelineTab extends StatefulWidget {
@@ -18,7 +19,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       AutoHubPipelineCoordinator(home: widget.homeController);
   List<Map<String, dynamic>> _results = [];
   bool _running = false;
-  String _status = 'Ready';
+  String _status = getLocalText.s("Ready");
   String _activeTag = '';
   String _activeStage = '';
   int _index = 0;
@@ -39,12 +40,12 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
     final state = widget.homeController.state;
     final group = state.selectedGroup;
     if (!state.tunnelUp || group == null || state.nodes.isEmpty) {
-      setState(() => _status = 'Connect VPN and select a group with nodes first.');
+      setState(() => _status = getLocalText.s("Connect VPN and select a group with nodes first."));
       return;
     }
     setState(() {
       _running = true;
-      _status = 'Starting stages 1–5…';
+      _status = getLocalText.s("Starting stages 1–5…");
       _results = [];
     });
     try {
@@ -66,11 +67,11 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         setState(() {
           _results = results;
           final passed = results.where((e) => e['passed_pre_tun'] == true).length;
-          _status = 'Completed: $passed / ${results.length} passed stages 1–5.';
+          _status = getLocalText.s("Completed: %d / %d passed stages 1–5.", passed, results.length);
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _status = 'Stopped: $error');
+      if (mounted) setState(() => _status = getLocalText.s("Stopped: %s", error));
     } finally {
       if (mounted) setState(() => _running = false);
     }
@@ -88,23 +89,21 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('AutoSubHub · stages 1–5',
+        Text(getLocalText.s("AutoSubHub · stages 1–5"),
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        const Text(
-          'Sequential node screening: physical TCP preflight → sing-box outbound → '
-          '3 of 9 application sites → 1 explicit streaming verdict → proxy download. '
-          'Results stay on this phone. No receipt upload or subscription modification.',
+        Text(
+          getLocalText.s("Sequential node screening: physical TCP preflight → sing-box outbound → 3 of 9 application sites → 1 explicit streaming verdict → proxy download. Results stay on this phone. No receipt upload or subscription modification."),
         ),
         const SizedBox(height: 12),
-        Text('VPN: ${state.tunnelUp ? "Connected" : "Disconnected"}'),
-        Text('Group: ${state.selectedGroup ?? "—"}'),
-        Text('Nodes in group: ${state.nodes.length}'),
+        Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
+        Text(getLocalText.s("Group: %s", state.selectedGroup ?? "—")),
+        Text(getLocalText.s("Nodes in group: %d", state.nodes.length)),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: _running ? null : _run,
           icon: const Icon(Icons.play_arrow),
-          label: Text(_running ? 'Testing…' : 'Start stages 1–5'),
+          label: Text(_running ? getLocalText.s("Testing…") : getLocalText.s("Start stages 1–5")),
         ),
         if (_running) ...[
           const SizedBox(height: 10),
@@ -117,7 +116,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         Text(_status),
         if (_results.isNotEmpty) ...[
           const Divider(height: 24),
-          Text('Local results: $passed / ${_results.length} passed',
+          Text(getLocalText.s("Local results: %d / %d passed", passed, _results.length),
               style: Theme.of(context).textTheme.titleSmall),
           for (final result in _results)
             Card(
