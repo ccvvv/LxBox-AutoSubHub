@@ -125,7 +125,14 @@ object PathMtuProbe {
         }
         var lastStatus = "connect_error"
         var lastError = "connection failed"
+        val deadline = started + timeout
         for (address in addresses) {
+            val remaining = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L).toInt()
+            if (remaining <= 0) {
+                lastStatus = "timeout"
+                lastError = "connect timeout"
+                break
+            }
             val socket = Socket()
             try {
                 val vpn = BoxVpnService.live
@@ -134,7 +141,7 @@ object PathMtuProbe {
                 }
                 net.bindSocket(socket)
                 socket.tcpNoDelay = true
-                socket.connect(InetSocketAddress(address, port), timeout)
+                socket.connect(InetSocketAddress(address, port), remaining)
                 return mapOf("status" to "connected", "elapsed_ms" to (SystemClock.elapsedRealtime() - started), "address" to (address.hostAddress ?: ""), "error" to "")
             } catch (t: SocketTimeoutException) {
                 lastStatus = "timeout"
