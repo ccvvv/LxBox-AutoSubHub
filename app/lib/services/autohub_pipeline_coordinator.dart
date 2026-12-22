@@ -47,7 +47,8 @@ class AutoHubPipelineCoordinator {
   }
 
   Future<({Map<String, dynamic> result, AutoHubPreTunVerdict verdict})>
-      _testNode(String tag, int index, int total,
+      _testNode(String tag, int index, int total, int probeRunId,
+          Map<String, dynamic>? candidateOutbound,
           void Function(String, String, int, int)? onProgress) async {
     var stage = 'tcp';
     var detail = '';
@@ -66,7 +67,7 @@ class AutoHubPipelineCoordinator {
 
     try {
       progress(stage);
-      final tcp = await _tcp.test(tag);
+      final tcp = await _tcp.test(tag, candidateOutbound: candidateOutbound);
       tcpStatus = tcp.status;
       tcpPassed = tcp.passed;
       detail = tcp.error;
@@ -76,25 +77,25 @@ class AutoHubPipelineCoordinator {
 
       stage = 'singbox_proxy';
       progress(stage);
-      final proxy = await _outbound.testSingBoxProxy(tag);
+      final proxy = await _outbound.testSingBoxProxy(tag, runId: probeRunId);
       proxyPassed = proxy.passed;
       if (!proxyPassed) throw const _GateStopped('singbox_proxy', 'singbox_proxy_failed');
 
       stage = 'applications';
       progress(stage);
-      final apps = await _outbound.testApplications(tag);
+      final apps = await _outbound.testApplications(tag, runId: probeRunId);
       appPassed = apps.passed;
       if (!appPassed) throw const _GateStopped('applications', 'application_gate_failed');
 
       stage = 'streaming';
       progress(stage);
-      final streaming = await _outbound.testStreaming(tag);
+      final streaming = await _outbound.testStreaming(tag, runId: probeRunId);
       streamPassed = streaming.passed;
       if (!streamPassed) throw const _GateStopped('streaming', 'streaming_gate_failed');
 
       stage = 'proxy_download';
       progress(stage);
-      final download = await _download.test(tag);
+      final download = await _download.test(tag, runId: probeRunId);
       speedBps = download.speedBps;
       bytes = download.bytes;
       elapsedMs = download.elapsedMs;
@@ -148,13 +149,11 @@ class AutoHubPipelineCoordinator {
   Future<List<Map<String, dynamic>>> run({
     required String group,
     required List<String> nodeTags,
+    required int probeRunId,
+    required String configJson,
     void Function(String tag, String stage, int index, int total)? onProgress,
   }) async {
     if (_running) throw StateError('AutoHub pipeline is already running');
-    if (!_home.state.tunnelUp) throw StateError('LXBox VPN must be connected');
-    if (_home.state.selectedGroup != group) {
-      throw StateError('Selected group changed');
-    }
     final uniqueTags = <String>[];
     final seen = <String>{};
     for (final tag in nodeTags) {
@@ -166,14 +165,22 @@ class AutoHubPipelineCoordinator {
     final runId = ++_nextRunId;
     _handoff.beginRun(runId);
     final verdicts = <AutoHubPreTunVerdict>[];
+    final decodedConfig = jsonDecode(configJson);
+    final outboundByTag = <String, Map<String, dynamic>>{};
+    if (decodedConfig is Map && decodedConfig['outbounds'] is List) {
+      for (final raw in decodedConfig['outbounds'] as List) {
+        if (raw is Map && raw['tag'] != null) {
+          outboundByTag[raw['tag'].toString()] = Map<String, dynamic>.from(raw);
+        }
+      }
+    }
     final results = <Map<String, dynamic>>[];
     try {
       for (var index = 0; index < uniqueTags.length; index++) {
-        if (!_home.state.tunnelUp || _home.state.selectedGroup != group) {
-          throw StateError('VPN or selected group changed; pipeline aborted');
-        }
+        final tag = uniqueTags[index];
         final tested = await _testNode(
-          uniqueTags[index], index + 1, uniqueTags.length, onProgress);
+          tag, index + 1, uniqueTags.length, probeRunId,
+          outboundByTag[tag], onProgress);
         results.add(tested.result);
         verdicts.add(tested.verdict);
         await _save(results);
