@@ -34,7 +34,7 @@ class AutoHubCandidateRuntime {
     final built = await AutoHubCandidateConfigBuilder(
       subscriptions: subscriptions,
     ).build(sourceIds: sourceIds);
-    final started = await _probeChannel.probeStart(built.configJson);
+    final started = await _probeChannel.probeStart(built.probeConfigJson);
     if (!started.ok || started.runId <= 0) {
       throw StateError(started.error.isEmpty
           ? 'Independent sing-box probe core did not start.'
