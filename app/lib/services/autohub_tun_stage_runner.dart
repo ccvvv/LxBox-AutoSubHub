@@ -78,13 +78,13 @@ class AutoHubTunStageRunner {
         ]);
       }
 
-      final results = <Map<String, dynamic>>[];
+      final results = List<Map<String, dynamic>?>.filled(candidates.length, null);
       var completed = 0;
       var passed = 0;
       var failed = 0;
       onStageProgress?.call(0, 0, 0, candidates.length);
-      void record(Map<String, dynamic> result) {
-        results.add(result);
+      void record(int index, Map<String, dynamic> result) {
+        results[index] = result;
         completed++;
         if (result['passed_tun'] == true) {
           passed++;
@@ -101,12 +101,12 @@ class AutoHubTunStageRunner {
         for (var i = 0; i < candidates.length; i++) {
           final tag = candidates[i];
           onProgress?.call(tag, i + 1, candidates.length);
-          record(_failure(
+          record(i, _failure(
             tag,
             attributionErrors[tag] ?? 'Expected outbound IP is unavailable.',
           ));
         }
-        return results;
+        return [for (final result in results) if (result != null) result];
       }
 
       await runtime.stopProbe();
@@ -144,7 +144,7 @@ class AutoHubTunStageRunner {
 
             final attributionError = attributionErrors[tag];
             if (attributionError != null) {
-              record(_failure(tag, attributionError));
+              record(index, _failure(tag, attributionError));
               continue;
             }
 
@@ -155,7 +155,7 @@ class AutoHubTunStageRunner {
                 nodeTag: tag,
               );
               if (!selected) {
-                record(_failure(
+                record(index, _failure(
                   tag,
                   'Worker $worker selector did not confirm candidate selection.',
                 ));
@@ -174,7 +174,7 @@ class AutoHubTunStageRunner {
               final expected = expectedEgress[tag]!;
               final egressBefore = await _readEgressIp(client);
               if (egressBefore != expected) {
-                record(_failure(
+                record(index, _failure(
                   tag,
                   'Worker $worker traffic did not emerge through its selected candidate (egress IP mismatch).',
                 ));
@@ -188,13 +188,13 @@ class AutoHubTunStageRunner {
                 onNodeProgress,
               );
               if (download['passed_tun'] != true) {
-                record(download);
+                record(index, download);
                 continue;
               }
 
               final egressAfter = await _readEgressIp(client);
               if (egressAfter != expected || egressBefore != egressAfter) {
-                record(_failure(
+                record(index, _failure(
                   tag,
                   'Worker $worker TUN egress changed during download; result discarded.',
                   elapsedMs: download['elapsed_ms'] as int? ?? 0,
@@ -203,9 +203,9 @@ class AutoHubTunStageRunner {
                 ));
                 continue;
               }
-              record(download);
+              record(index, download);
             } catch (error) {
-              record(_failure(tag, 'Worker $worker TUN test failed: $error'));
+              record(index, _failure(tag, 'Worker $worker TUN test failed: $error'));
             } finally {
               client?.close(force: true);
             }
@@ -223,7 +223,7 @@ class AutoHubTunStageRunner {
         await runtime.restore();
         await runtime.restartProbe();
       }
-      return results;
+      return [for (final result in results) if (result != null) result];
     } finally {
       _stage6Running = false;
     }
