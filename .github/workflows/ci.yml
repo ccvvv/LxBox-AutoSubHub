@@ -24,7 +24,7 @@ on:
       run_mode:
         description: "checks | build | build-fast (one APK, see abi; no checks/AAB) | release"
         required: true
-        default: "checks"
+        default: "build-fast"
         type: choice
         options: [checks, build, build-fast, release]
       abi:
