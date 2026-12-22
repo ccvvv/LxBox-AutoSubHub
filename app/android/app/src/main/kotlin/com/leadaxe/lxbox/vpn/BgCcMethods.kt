@@ -258,7 +258,7 @@ internal object BgCcMethods {
             val cc = ensure()
             if (cc == null) mapOf("error" to "not connected")
             else cc.connectionTestOnce(
-                a.str("link"), a.str("tag"), a.str("user_agent"), a.int("max_bytes", 0),
+                a.str("link"), a.str("tag"), a.int("depth", 0), a.str("user_agent"), a.int("max_bytes", 0),
                 headerPairsArg(a.get<Any>("headers")), a.int("timeoutMs", 0),
             )
         }
