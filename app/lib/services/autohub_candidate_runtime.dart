@@ -2,6 +2,7 @@ import '../controllers/home_controller.dart';
 import '../vpn/cc_channel.dart';
 import '../controllers/subscription_controller.dart';
 import 'autohub_candidate_config_builder.dart';
+import 'autohub_probe_handoff.dart';
 import 'autohub_temporary_config_session.dart';
 
 /// Process-wide owner for the candidate config shared by the Stage 1–5 and
@@ -87,6 +88,7 @@ class AutoHubCandidateRuntime {
       await restore();
       throw StateError('Candidate nodes are not available in the active VPN group.');
     }
+    AutoHubProbeHandoff.instance.rebindGroup(group);
     return selectable;
   }
 
