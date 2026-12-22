@@ -23,10 +23,30 @@ class AutoHubCandidateRuntime {
   final CcChannel _probeChannel = CcChannel.instance;
 
   bool get hasActiveSession => _session.hasSession || _home != null;
+  bool get hasActiveProbe => _probeRunId != null;
+  int? get activeProbeRunId => _probeRunId;
+  List<int> get stage6WorkerPorts => _built?.workerPorts ?? const [];
+  List<String> get stage6WorkerSelectorTags =>
+      _built?.workerSelectorTags ?? const [];
+
+  Future<bool> selectStage6WorkerNode({
+    required int runId,
+    required String selectorTag,
+    required String nodeTag,
+  }) {
+    if (_probeRunId != runId) {
+      throw StateError('The Stage 6 probe session is no longer active.');
+    }
+    return _probeChannel.probeSelectOutbound(
+      runId,
+      selectorTag: selectorTag,
+      nodeTag: nodeTag,
+    );
+  }
 
   /// Build candidates and start the isolated libbox probe core. No VPN
   /// selector is read or modified and no TUN is created by this path.
-  Future<({List<String> tags, int runId, String configJson})> startProbe({
+  Future<({List<String> tags, int runId, String configJson, List<int> workerPorts, List<String> workerSelectorTags})> startProbe({
     required SubscriptionController subscriptions,
     required List<String> sourceIds,
   }) async {
@@ -44,8 +64,13 @@ class AutoHubCandidateRuntime {
     }
     _built = built;
     _probeRunId = started.runId;
-    return (tags: built.candidateTags, runId: started.runId,
-        configJson: built.configJson);
+    return (
+      tags: built.candidateTags,
+      runId: started.runId,
+      configJson: built.configJson,
+      workerPorts: built.workerPorts,
+      workerSelectorTags: built.workerSelectorTags,
+    );
   }
 
   Future<void> stopProbe() async {
