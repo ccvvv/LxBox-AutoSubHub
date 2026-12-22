@@ -94,113 +94,127 @@ class AutoHubPipelineCoordinator {
               ))
           .toList(growable: false);
 
-      // Stage 1: finish TCP preflight for the entire batch first.
-      await _runStage(
-        nodes,
-        stage: 'tcp',
-        eligible: nodes,
-        concurrency: _tcpConcurrency,
-        onProgress: onProgress,
-        test: (node) async {
-          final result = await _tcp.test(
-            node.tag,
-            candidateOutbound: node.outbound,
-          );
-          node.tcpStatus = result.status;
-          node.tcpPassed = result.passed;
-          if (!result.passed) {
-            node.fail('tcp', result.error.isEmpty ? result.status : result.error);
-          }
-        },
-      );
+      // Process candidates in groups of at most 1000. Each group completes
+      // all five pre-TUN gates before the next group begins. The final group
+      // may contain any positive number of nodes below 1000.
+      const batchSize = 1000;
+      for (var batchOffset = 0;
+          batchOffset < nodes.length;
+          batchOffset += batchSize) {
+        final batchEnd =
+            (batchOffset + batchSize).clamp(0, nodes.length).toInt();
+        final batchNodes = nodes.sublist(batchOffset, batchEnd);
 
-      // Stage 2: only TCP-pass / not-applicable / inconclusive nodes proceed.
-      final tcpSurvivors = nodes.where((node) => node.tcpPassed).toList();
-      await _runStage(
-        nodes,
-        stage: 'singbox_proxy',
-        eligible: tcpSurvivors,
-        concurrency: _stageConcurrency,
-        onProgress: onProgress,
-        test: (node) async {
-          final result = await _outbound.testSingBoxProxy(
-            node.tag,
-            runId: probeRunId,
-          );
-          node.proxyPassed = result.passed;
-          if (!result.passed) node.fail('singbox_proxy', 'singbox_proxy_failed');
-        },
-      );
-
-      // Stage 3: application sites run only after the Sing-box gate passes.
-      final proxySurvivors =
-          tcpSurvivors.where((node) => node.proxyPassed).toList();
-      await _runStage(
-        nodes,
-        stage: 'applications',
-        eligible: proxySurvivors,
-        concurrency: _stageConcurrency,
-        onProgress: onProgress,
-        test: (node) async {
-          final result = await _outbound.testApplications(
-            node.tag,
-            runId: probeRunId,
-          );
-          node.appPassed = result.passed;
-          if (!result.passed) {
-            node.fail('applications', 'application_gate_failed');
-          }
-        },
-      );
-
-      // Stage 4: streaming checks receive application-pass nodes only.
-      final appSurvivors =
-          proxySurvivors.where((node) => node.appPassed).toList();
-      await _runStage(
-        nodes,
-        stage: 'streaming',
-        eligible: appSurvivors,
-        concurrency: _stageConcurrency,
-        onProgress: onProgress,
-        test: (node) async {
-          final result = await _outbound.testStreaming(
-            node.tag,
-            runId: probeRunId,
-          );
-          node.streamPassed = result.passed;
-          if (!result.passed) {
-            node.fail('streaming', 'streaming_gate_failed');
-          }
-        },
-      );
-
-      // Stage 5: download is strictly last and receives streaming-pass nodes.
-      final streamSurvivors =
-          appSurvivors.where((node) => node.streamPassed).toList();
-      await _runStage(
-        nodes,
-        stage: 'proxy_download',
-        eligible: streamSurvivors,
-        concurrency: _stageConcurrency,
-        onProgress: onProgress,
-        test: (node) async {
-          final result = await _download.test(
-            node.tag,
-            runId: probeRunId,
-          );
-          node.speedBps = result.speedBps;
-          node.bytes = result.bytes;
-          node.elapsedMs = result.elapsedMs;
-          node.downloadSource = result.source;
-          node.downloadPassed = result.passed;
-          if (!result.passed) {
-            node.fail(
-              'proxy_download',
-              result.reason.isEmpty ? 'proxy_download_failed' : result.reason,
+        // Stage 1: finish TCP preflight for the entire batch first.
+        await _runStage(
+          batchNodes,
+          stage: 'tcp',
+          eligible: batchNodes,
+          concurrency: _tcpConcurrency,
+          onProgress: onProgress,
+          test: (node) async {
+            final result = await _tcp.test(
+              node.tag,
+              candidateOutbound: node.outbound,
             );
-          }
-        },
-      );
+            node.tcpStatus = result.status;
+            node.tcpPassed = result.passed;
+            if (!result.passed) {
+              node.fail('tcp', result.error.isEmpty ? result.status : result.error);
+            }
+          },
+        );
+  
+        // Stage 2: only TCP-pass / not-applicable / inconclusive nodes proceed.
+        final tcpSurvivors = batchNodes.where((node) => node.tcpPassed).toList();
+        await _runStage(
+          batchNodes,
+          stage: 'singbox_proxy',
+          eligible: tcpSurvivors,
+          concurrency: _stageConcurrency,
+          onProgress: onProgress,
+          test: (node) async {
+            final result = await _outbound.testSingBoxProxy(
+              node.tag,
+              runId: probeRunId,
+            );
+            node.proxyPassed = result.passed;
+            if (!result.passed) node.fail('singbox_proxy', 'singbox_proxy_failed');
+          },
+        );
+  
+        // Stage 3: application sites run only after the Sing-box gate passes.
+        final proxySurvivors =
+            tcpSurvivors.where((node) => node.proxyPassed).toList();
+        await _runStage(
+          batchNodes,
+          stage: 'applications',
+          eligible: proxySurvivors,
+          concurrency: _stageConcurrency,
+          onProgress: onProgress,
+          test: (node) async {
+            final result = await _outbound.testApplications(
+              node.tag,
+              runId: probeRunId,
+            );
+            node.appPassed = result.passed;
+            if (!result.passed) {
+              node.fail('applications', 'application_gate_failed');
+            }
+          },
+        );
+  
+        // Stage 4: streaming checks receive application-pass nodes only.
+        final appSurvivors =
+            proxySurvivors.where((node) => node.appPassed).toList();
+        await _runStage(
+          batchNodes,
+          stage: 'streaming',
+          eligible: appSurvivors,
+          concurrency: _stageConcurrency,
+          onProgress: onProgress,
+          test: (node) async {
+            final result = await _outbound.testStreaming(
+              node.tag,
+              runId: probeRunId,
+            );
+            node.streamPassed = result.passed;
+            if (!result.passed) {
+              node.fail('streaming', 'streaming_gate_failed');
+            }
+          },
+        );
+  
+        // Stage 5: download is strictly last and receives streaming-pass nodes.
+        final streamSurvivors =
+            appSurvivors.where((node) => node.streamPassed).toList();
+        await _runStage(
+          batchNodes,
+          stage: 'proxy_download',
+          eligible: streamSurvivors,
+          concurrency: _stageConcurrency,
+          onProgress: onProgress,
+          test: (node) async {
+            final result = await _download.test(
+              node.tag,
+              runId: probeRunId,
+            );
+            node.speedBps = result.speedBps;
+            node.bytes = result.bytes;
+            node.elapsedMs = result.elapsedMs;
+            node.downloadSource = result.source;
+            node.downloadPassed = result.passed;
+            if (!result.passed) {
+              node.fail(
+                'proxy_download',
+                result.reason.isEmpty ? 'proxy_download_failed' : result.reason,
+              );
+            }
+          },
+        );
+  
+  
+      }
 
       final results = <Map<String, dynamic>>[];
       final verdicts = <AutoHubPreTunVerdict>[];
