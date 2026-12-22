@@ -224,7 +224,7 @@ class AutoHubOutboundGateTester {
       if (location == null) return false;
       current = current.resolveUri(location);
       final host = current.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
-      final originalHost = original.host.toLowerCase().replaceFirst(RegExp(r'^www\\.'), '');
+      final originalHost = original.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
       final matches = host == originalHost ||
           host.endsWith('.$originalHost') ||
           allowed.any((entry) => host == entry || host.endsWith('.$entry'));
