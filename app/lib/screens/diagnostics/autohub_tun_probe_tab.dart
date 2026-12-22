@@ -5,6 +5,9 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../vpn/platform_channels.dart';
 
 import '../../controllers/home_controller.dart';
 import '../../services/autohub_probe_handoff.dart';
@@ -113,6 +116,20 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           ? 'No nodes passed all pre-TUN stages.'
           : '${_handoff.passedNodeTags.length} nodes received from stages 1–5.';
     });
+  }
+
+  Future<bool> _isAndroidVpnRouteActive() async {
+    try {
+      final status = await const MethodChannel(PlatformChannels.pathMtu)
+          .invokeMapMethod<String, Object?>('vpnRoute');
+      return status?['vpn_transport'] == true &&
+          status?['vpn_service_live'] == true &&
+          status?['active_network_present'] == true;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<_TunProbeResult> _measure(String tag) async {
@@ -258,6 +275,15 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
             _home.state.activeInGroup != tag ||
             _handoff.runId != handoffRunId) {
           throw StateError('VPN route or selected node changed before TUN probe');
+        }
+        // Verify Android routes this app's default network through a VPN
+        // transport. A connected LXBox service alone is insufficient: proxy
+        // mode / bypass can leave ordinary HttpClient traffic off-TUN.
+        if (!await _isAndroidVpnRouteActive()) {
+          throw StateError(
+            'Android does not report an active VPN transport for this app; '
+            'refusing to label this download as a TUN measurement',
+          );
         }
 
         if (mounted) {
