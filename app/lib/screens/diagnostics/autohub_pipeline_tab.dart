@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/home_controller.dart';
+import '../../controllers/subscription_controller.dart';
 import '../../services/autohub_pipeline_coordinator.dart';
+import '../../services/autohub_subscription_source_repository.dart';
+import '../../services/autohub_candidate_runtime.dart';
 import '../../services/l10n/locale_controller.dart';
 
 /// Runs AutoSubHub stages 1–5 against the currently selected LXBox group.
 class AutoHubPipelineTab extends StatefulWidget {
-  const AutoHubPipelineTab({super.key, required this.homeController});
+  const AutoHubPipelineTab({
+    super.key,
+    required this.homeController,
+    required this.subscriptionController,
+  });
 
   final HomeController homeController;
+  final SubscriptionController subscriptionController;
 
   @override
   State<AutoHubPipelineTab> createState() => _AutoHubPipelineTabState();
@@ -24,11 +32,61 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   String _activeStage = '';
   int _index = 0;
   int _total = 0;
+  final AutoHubSubscriptionSourceRepository _sourceRepository =
+      AutoHubSubscriptionSourceRepository();
+  final TextEditingController _sourceUrl = TextEditingController();
+  List<AutoHubSubscriptionSource> _sources = [];
+  final Set<String> _selectedSourceIds = {};
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadSources();
+  }
+
+  @override
+  void dispose() {
+    _sourceUrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSources() async {
+    final sources = await _sourceRepository.listSources();
+    if (!mounted) return;
+    setState(() {
+      _sources = sources;
+      _selectedSourceIds
+        ..clear()
+        ..addAll(sources.map((source) => source.id));
+    });
+  }
+
+  Future<void> _addSource() async {
+    final url = _sourceUrl.text.trim();
+    if (url.isEmpty) return;
+    try {
+      final source = await _sourceRepository.addSource(url: url);
+      _sourceUrl.clear();
+      await _loadSources();
+      if (mounted) setState(() => _status = getLocalText.s("Added: %s", source.name));
+    } catch (error) {
+      if (mounted) setState(() => _status = getLocalText.s("Stopped: %s", error));
+    }
+  }
+
+  Future<void> _removeSource(AutoHubSubscriptionSource source) async {
+    await _sourceRepository.removeSource(source.id);
+    await _loadSources();
+  }
+
+  Future<void> _restoreCandidateConfig() async {
+    try {
+      await AutoHubCandidateRuntime.instance.restore();
+      if (mounted) setState(() => _status = getLocalText.s("Original VPN config restored."));
+    } catch (error) {
+      if (mounted) setState(() => _status = getLocalText.s("Restore failed: %s", error));
+    }
   }
 
   Future<void> _load() async {
@@ -49,9 +107,17 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       _results = [];
     });
     try {
+      if (_selectedSourceIds.isEmpty) {
+        throw StateError('Add and select at least one external subscription source.');
+      }
+      final candidateTags = await AutoHubCandidateRuntime.instance.install(
+        home: widget.homeController,
+        subscriptions: widget.subscriptionController,
+        sourceIds: _selectedSourceIds.toList(growable: false),
+      );
       final results = await _coordinator.run(
         group: group,
-        nodeTags: List<String>.of(state.nodes),
+        nodeTags: candidateTags,
         onProgress: (tag, stage, index, total) {
           if (!mounted) return;
           setState(() {
@@ -70,7 +136,17 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           _status = getLocalText.s("Completed: %d / %d passed stages 1–5.", passed, results.length);
         });
       }
+      if (results.every((e) => e['passed_pre_tun'] != true)) {
+        await AutoHubCandidateRuntime.instance.restore();
+      } else if (mounted) {
+        setState(() => _status = getLocalText.s("Candidate config active; finish Stage 6 or restore the original VPN config."));
+      }
     } catch (error) {
+      if (AutoHubCandidateRuntime.instance.hasActiveSession) {
+        try {
+          await AutoHubCandidateRuntime.instance.restore();
+        } catch (_) {}
+      }
       if (mounted) setState(() => _status = getLocalText.s("Stopped: %s", error));
     } finally {
       if (mounted) setState(() => _running = false);
@@ -99,12 +175,71 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
         Text(getLocalText.s("Group: %s", state.selectedGroup ?? "—")),
         Text(getLocalText.s("Nodes in group: %d", state.nodes.length)),
+        const SizedBox(height: 16),
+        Text(getLocalText.s("External test sources"),
+            style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _sourceUrl,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            labelText: getLocalText.s("URL"),
+            hintText: 'https://…',
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _running ? null : _addSource,
+            icon: const Icon(Icons.add),
+            label: Text(getLocalText.s("Add")),
+          ),
+        ),
+        if (_sources.isEmpty)
+          Text(getLocalText.s("No external test sources yet."))
+        else
+          for (final source in _sources)
+            CheckboxListTile(
+              dense: true,
+              value: _selectedSourceIds.contains(source.id),
+              onChanged: _running
+                  ? null
+                  : (checked) => setState(() {
+                        if (checked == true) {
+                          _selectedSourceIds.add(source.id);
+                        } else {
+                          _selectedSourceIds.remove(source.id);
+                        }
+                      }),
+              title: Text(source.name),
+              subtitle: Text(
+                source.lastFetchedAt == null
+                    ? source.url
+                    : '${source.lastNodeCount} nodes · ${source.url}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              secondary: IconButton(
+                tooltip: getLocalText.s("Remove"),
+                onPressed: _running ? null : () => _removeSource(source),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: _running ? null : _run,
           icon: const Icon(Icons.play_arrow),
           label: Text(_running ? getLocalText.s("Testing…") : getLocalText.s("Start stages 1–5")),
         ),
+        if (AutoHubCandidateRuntime.instance.hasActiveSession) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _running ? null : _restoreCandidateConfig,
+            icon: const Icon(Icons.restore),
+            label: Text(getLocalText.s("Restore original VPN config")),
+          ),
+        ],
         if (_running) ...[
           const SizedBox(height: 10),
           LinearProgressIndicator(
