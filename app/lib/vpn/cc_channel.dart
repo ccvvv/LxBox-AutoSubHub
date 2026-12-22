@@ -983,6 +983,22 @@ class CcChannel {
     );
   }
 
+  /// Select one candidate on a worker-specific selector in the isolated
+  /// probe core. The selector is never shared with another worker or live VPN.
+  Future<bool> probeSelectOutbound(
+    int runId, {
+    required String selectorTag,
+    required String nodeTag,
+  }) async {
+    final r = await _methods.invokeMethod<Map<dynamic, dynamic>>(
+      _CcMethods.probeSelectOutbound,
+      {'runId': runId, 'selectorTag': selectorTag, 'nodeTag': nodeTag},
+    );
+    final result = _asMap(r ?? const {});
+    if (result['ok'] == true) return true;
+    throw StateError(result['error']?.toString() ?? 'Probe worker selector change failed.');
+  }
+
   /// §669 — обрыв начатых замеров прогона [runId] (как [cancelPing] §175:
   /// disconnect клиента сессии → ядро отменяет контексты dial'ов). Сессия
   /// остаётся до [probeStop]. Чужой id — no-op.
