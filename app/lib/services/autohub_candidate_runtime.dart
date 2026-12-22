@@ -134,6 +134,16 @@ class AutoHubCandidateRuntime {
             await restore();
             throw StateError('The candidate config did not retain the original VPN group.');
           }
+          final groupStateDeadline =
+              DateTime.now().add(const Duration(seconds: 5));
+          while (DateTime.now().isBefore(groupStateDeadline) &&
+              home.state.selectedGroup != group) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+          if (home.state.selectedGroup != group) {
+            await restore();
+            throw StateError('The original VPN direction could not be preserved in the UI.');
+          }
           if (originalNode != null) {
             var originalGroupState = await _probeChannel.getGroup(group);
             if (originalGroupState?.selected != originalNode) {
@@ -148,14 +158,13 @@ class AutoHubCandidateRuntime {
                 throw StateError('The original VPN node selection was not confirmed after reload.');
               }
             }
-            final stateDeadline = DateTime.now().add(const Duration(seconds: 5));
-            while (DateTime.now().isBefore(stateDeadline) &&
-                (home.state.selectedGroup != group ||
-                    home.state.activeInGroup != originalNode)) {
+            final nodeStateDeadline =
+                DateTime.now().add(const Duration(seconds: 5));
+            while (DateTime.now().isBefore(nodeStateDeadline) &&
+                home.state.activeInGroup != originalNode) {
               await Future<void>.delayed(const Duration(milliseconds: 100));
             }
-            if (home.state.selectedGroup != group ||
-                home.state.activeInGroup != originalNode) {
+            if (home.state.activeInGroup != originalNode) {
               final synced = await home.selectInGroup(group, originalNode);
               if (!synced || home.state.activeInGroup != originalNode) {
                 await restore();
