@@ -10,7 +10,7 @@ import '../../services/autohub_probe_handoff.dart';
 import '../../services/autohub_tun_stage_runner.dart';
 import '../../services/l10n/locale_controller.dart';
 
-/// Runs AutoSubHub stages 1–5 against the currently selected LXBox group.
+/// Runs AutoSubHub stages 1–6 against the selected candidate subscriptions.
 class AutoHubPipelineTab extends StatefulWidget {
   const AutoHubPipelineTab({
     super.key,
@@ -110,9 +110,11 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       _status = getLocalText.s("Activating candidate config for real VPN/TUN testing…");
     });
     try {
-      final candidates = await AutoHubCandidateRuntime.instance.activateForTun(
-        home: widget.homeController,
-      );
+      final candidates = AutoHubCandidateRuntime.instance.hasActiveSession
+          ? handoff.passedNodeTags
+          : await AutoHubCandidateRuntime.instance.activateForTun(
+              home: widget.homeController,
+            );
       final group = handoff.group;
       if (group == null) throw StateError('The pre-TUN group is no longer available.');
       final results = await _tunRunner.run(
@@ -392,7 +394,6 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         ),
         if (AutoHubProbeHandoff.instance.preTunCompleted &&
             AutoHubProbeHandoff.instance.passedNodeTags.isNotEmpty &&
-            state.tunnelUp &&
             !_running) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
