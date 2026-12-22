@@ -7,7 +7,7 @@ import 'diagnostics/connection_test.dart';
 /// outbound tag. This uses LXBox's existing libbox CommandClient path; it does
 /// not change the active selector and does not use Android VPN/TUN routing.
 ///
-/// IMPORTANT: validate the core's effective maxBytes/bodyBytes behavior on a
+/// IMPORTANT: validate the core's effective maxBytes/content behavior on a
 /// real device before treating this as production-equivalent to NewApp's
 /// streaming HttpURLConnection tester. ConnectionTest buffers its bounded
 /// response body in memory, unlike NewApp's streaming implementation.
@@ -80,7 +80,7 @@ class AutoHubProxyDownloadTester {
       bytes: receivedBytes,
       elapsedMs: result.elapsedMs,
       speedBps: speed,
-      httpStatus: result.httpStatus,
+      httpStatus: result.status,
       truncated: result.truncated,
       reason: '',
     );
