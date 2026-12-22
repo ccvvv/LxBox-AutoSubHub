@@ -96,7 +96,8 @@ class AutoHubCandidateRuntime {
     if (built == null || _probeRunId != null) {
       throw StateError('Complete and stop the independent probe before Stage 6.');
     }
-    if (built.tunWorkerSelectorTags.isEmpty ||
+    if (built.tunStage6ConfigJson.isEmpty ||
+        built.tunWorkerSelectorTags.isEmpty ||
         built.tunWorkerSelectorTags.length != built.workerSourcePortRanges.length) {
       throw StateError('The single-TUN worker routing config is incomplete.');
     }
