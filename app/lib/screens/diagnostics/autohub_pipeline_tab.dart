@@ -7,6 +7,8 @@ import '../../services/autohub_pipeline_coordinator.dart';
 import '../../services/autohub_subscription_source_repository.dart';
 import '../../services/autohub_candidate_runtime.dart';
 import '../../services/autohub_canonical_candidate_repository.dart';
+import '../../services/autohub_receipt_builder.dart';
+import '../../services/autohub_receipt_repository.dart';
 import '../../services/autohub_probe_handoff.dart';
 import '../../services/autohub_tun_stage_runner.dart';
 import '../../services/l10n/locale_controller.dart';
@@ -34,6 +36,9 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   List<Map<String, dynamic>> _tunResults = [];
   final Map<String, Map<String, int>> _stageStats = {};
   final AutoHubTunStageRunner _tunRunner = AutoHubTunStageRunner();
+  final AutoHubPhoneReceiptBuilder _receiptBuilder = AutoHubPhoneReceiptBuilder();
+  final AutoHubReceiptRepository _receiptRepository = AutoHubReceiptRepository();
+  AutoHubSavedReceipt? _savedReceipt;
   bool _running = false;
   bool _canonicalFeedLoading = false;
   AutoHubCanonicalCandidateSnapshot? _lastCanonicalSnapshot;
@@ -103,7 +108,52 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
   Future<void> _load() async {
     final saved = await _coordinator.loadSavedResults();
-    if (mounted) setState(() => _results = saved);
+    final receipt = await _receiptRepository.loadLatest();
+    if (mounted) {
+      setState(() {
+        _results = saved;
+        _savedReceipt = receipt;
+      });
+    }
+  }
+
+  Future<void> _generateReceipt() async {
+    if (_running) return;
+    final snapshot = _lastCanonicalSnapshot;
+    final config = AutoHubCandidateRuntime.instance.builtConfig;
+    if (snapshot == null ||
+        config == null ||
+        !config.isCanonicalAutoHubRun ||
+        _results.isEmpty) {
+      setState(() => _status = getLocalText.s(
+        "A completed official AutoSubHub six-stage run is required before generating a receipt.",
+      ));
+      return;
+    }
+    try {
+      final bundle = _receiptBuilder.build(
+        snapshot: snapshot,
+        candidateConfig: config,
+        stageResults: _results,
+      );
+      final saved = await _receiptRepository.savePending(bundle);
+      if (mounted) {
+        setState(() {
+          _savedReceipt = saved;
+          _status = getLocalText.s(
+            "Receipt saved locally: %d candidates · %d passed · %d failed · %d unsupported. Upload is still pending.",
+            bundle.candidateCount,
+            bundle.passedCount,
+            bundle.failedCount,
+            bundle.unsupportedCount,
+          );
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _status = getLocalText.s("Receipt generation failed: %s", error));
+      }
+    }
   }
 
   Future<void> _runOfficial() async {
@@ -405,6 +455,25 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
               _lastCanonicalSnapshot!.candidateNodeCount,
               _lastCanonicalSnapshot!.exportedNodeCount,
               _lastCanonicalSnapshot!.unsupportedNodeCount,
+            )),
+          ),
+        if (_lastCanonicalSnapshot != null && !_running && _results.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: FilledButton.icon(
+              onPressed: _generateReceipt,
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(getLocalText.s("Generate local AutoSubHub receipt")),
+            ),
+          ),
+        if (_savedReceipt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(getLocalText.s(
+              "Local receipt: %s · upload: %s · backend consumption: %s",
+              _savedReceipt!.state['candidate_commit']?.toString().substring(0, 12) ?? "—",
+              _savedReceipt!.uploadStatus,
+              _savedReceipt!.consumerStatus,
             )),
           ),
         const SizedBox(height: 16),
