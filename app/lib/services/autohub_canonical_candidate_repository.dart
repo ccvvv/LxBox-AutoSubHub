@@ -27,8 +27,8 @@ class AutoHubCanonicalCandidateRepository {
     try {
       // The published branch also receives phone-receipt commits. Its HEAD is
       // therefore not necessarily the commit that generated the candidate
-      // snapshot. Resolve the last-change commit for all four candidate files
-      // and require them to have been published atomically together.
+      // snapshot. Resolve the last-change commit for the canonical YAML; the
+      // manifest, converted feed and identity sidecar are bound by content hashes.
       final branchHeadResponse = await _getJson(
         Uri.parse('$_apiRoot/commits/$_branch'),
       );
