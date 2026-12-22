@@ -814,6 +814,7 @@ class BoxCommandClient(private val logWarning: (String) -> Unit) {
     fun connectionTestOnce(
         link: String,
         outboundTag: String,
+        depth: Int,
         userAgent: String,
         maxBytes: Int,
         headers: List<List<String>>,
@@ -847,7 +848,7 @@ class BoxCommandClient(private val logWarning: (String) -> Unit) {
             val request = Libbox.newConnectionTestRequest().apply {
                 setLink(link)
                 setOutboundTag(outboundTag)
-                setDepth(0) // http: полный обмен, ответ сайта (§769)
+                setDepth(depth.coerceIn(0, 3))
                 userAgentHeaders(userAgent, headers)?.let { setHeaders(it) }
                 if (maxBytes > 0) setMaxBytes(maxBytes)
             }
