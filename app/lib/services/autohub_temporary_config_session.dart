@@ -84,11 +84,18 @@ class AutoHubTemporaryConfigSession {
     if (!cleared) {
       throw StateError('Could not clear the temporary config for this session.');
     }
-    final requested = await _vpn.reloadVPN();
-    if (!requested) {
-      throw StateError('Restore reload request was not accepted.');
+    if (_startedVpnForSession) {
+      final stopped = await _vpn.stopVPN();
+      if (!stopped) {
+        throw StateError('Could not stop the VPN started for the diagnostic run.');
+      }
+    } else {
+      final requested = await _vpn.reloadVPN();
+      if (!requested) {
+        throw StateError('Restore reload request was not accepted.');
+      }
+      await _waitForLiveConfig((raw) => !raw.contains(marker));
     }
-    await _waitForLiveConfig((raw) => !raw.contains(marker));
     _clearOwnership();
   }
 
