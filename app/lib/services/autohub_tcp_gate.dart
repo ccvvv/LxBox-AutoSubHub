@@ -68,7 +68,7 @@ class AutoHubTcpGate {
         config.changes.any((change) =>
             change.by.type == CcConfigChangeBy.typeChain ||
             change.by.type == CcConfigChangeBy.typeChainRewrite);
-    if (chained) {
+    if (chained || type == 'chain-hop') {
       return const AutoHubTcpGateResult(
         status: 'not_applicable',
         error: 'chained_proxy_endpoint_not_direct',
@@ -100,14 +100,17 @@ class AutoHubTcpGate {
     }
 
     var result = await _preflight.test(host: host, port: port);
+    var elapsedMs = result.elapsedMs;
     // Match AutoSubHub: only a connection timeout is retried once.
     if (result.status == 'timeout') {
       await Future<void>.delayed(const Duration(milliseconds: 300));
+      elapsedMs += 300;
       result = await _preflight.test(host: host, port: port);
+      elapsedMs += result.elapsedMs;
     }
     return AutoHubTcpGateResult(
       status: result.status,
-      elapsedMs: result.elapsedMs,
+      elapsedMs: elapsedMs,
       address: result.address,
       error: result.error,
     );
