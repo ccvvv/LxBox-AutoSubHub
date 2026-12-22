@@ -246,7 +246,7 @@ class AutoHubTunStageRunner {
           stopwatch.start();
         }
         final remaining = _downloadBytes - bytes;
-        bytes += math.min(remaining, chunk.length);
+        bytes += math.min(remaining, chunk.length).toInt();
         final elapsed = stopwatch.elapsedMilliseconds;
         final speed = elapsed <= 0 ? 0 : (bytes * 1000) ~/ elapsed;
         onProgress(bytes, elapsed, speed);
