@@ -107,8 +107,10 @@ class AutoHubCanonicalCandidateRepository {
     final response = await _client
         .get(
           uri,
-          headers: const {
-            'Accept': 'application/vnd.github+json',
+          headers: {
+            'Accept': uri.host == 'api.github.com'
+                ? 'application/vnd.github+json'
+                : 'application/octet-stream',
             'User-Agent': 'LxBox-AutoSubHub',
             'Cache-Control': 'no-cache',
           },
