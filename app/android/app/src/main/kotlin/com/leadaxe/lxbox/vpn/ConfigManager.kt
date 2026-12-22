@@ -74,6 +74,13 @@ object ConfigManager {
 
     fun hasTemporary(): Boolean = temporaryConfig != null
 
+    /// Service teardown is a hard boundary for a diagnostic session.
+    /// A later VPN start must never inherit an abandoned candidate config.
+    @Synchronized
+    fun clearTemporaryOnServiceDestroy() {
+        temporaryConfig = null
+    }
+
     /// Файл переписан стороной окна — следующий [load] читает с диска.
     fun invalidate() {
         synchronized(this) {
