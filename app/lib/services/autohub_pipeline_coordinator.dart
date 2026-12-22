@@ -22,6 +22,8 @@ class AutoHubPipelineCoordinator {
   final AutoHubProbeHandoff _handoff = AutoHubProbeHandoff.instance;
 
   static const String _storageKey = 'autohub_local_probe_results_v1';
+  static const int _tcpConcurrency = 300;
+  static const int _stageConcurrency = 20;
   static int _nextRunId = DateTime.now().microsecondsSinceEpoch;
 
   bool _running = false;
@@ -97,6 +99,7 @@ class AutoHubPipelineCoordinator {
         nodes,
         stage: 'tcp',
         eligible: nodes,
+        concurrency: _tcpConcurrency,
         onProgress: onProgress,
         test: (node) async {
           final result = await _tcp.test(
@@ -117,6 +120,7 @@ class AutoHubPipelineCoordinator {
         nodes,
         stage: 'singbox_proxy',
         eligible: tcpSurvivors,
+        concurrency: _stageConcurrency,
         onProgress: onProgress,
         test: (node) async {
           final result = await _outbound.testSingBoxProxy(
@@ -135,6 +139,7 @@ class AutoHubPipelineCoordinator {
         nodes,
         stage: 'applications',
         eligible: proxySurvivors,
+        concurrency: _stageConcurrency,
         onProgress: onProgress,
         test: (node) async {
           final result = await _outbound.testApplications(
@@ -155,6 +160,7 @@ class AutoHubPipelineCoordinator {
         nodes,
         stage: 'streaming',
         eligible: appSurvivors,
+        concurrency: _stageConcurrency,
         onProgress: onProgress,
         test: (node) async {
           final result = await _outbound.testStreaming(
@@ -175,6 +181,7 @@ class AutoHubPipelineCoordinator {
         nodes,
         stage: 'proxy_download',
         eligible: streamSurvivors,
+        concurrency: _stageConcurrency,
         onProgress: onProgress,
         test: (node) async {
           final result = await _download.test(
@@ -223,26 +230,34 @@ class AutoHubPipelineCoordinator {
     List<_AutoHubNodeRun> allNodes, {
     required String stage,
     required List<_AutoHubNodeRun> eligible,
+    required int concurrency,
     required void Function(String, String, int, int)? onProgress,
     required Future<void> Function(_AutoHubNodeRun node) test,
   }) async {
-    for (var i = 0; i < eligible.length; i++) {
-      final node = eligible[i];
-      node.stage = stage;
-      onProgress?.call(node.tag, stage, i + 1, eligible.length);
-      try {
-        await test(node);
-      } catch (error) {
-        // A node-level failure must not prevent the rest of this stage.
-        node.fail(
-          stage,
-          'exception:${error.runtimeType}: $error',
-        );
-      }
+    // Bounded batches preserve a hard stage barrier: the next stage cannot
+    // begin until every eligible node in this stage has finished.
+    for (var offset = 0; offset < eligible.length; offset += concurrency) {
+      final end = (offset + concurrency).clamp(0, eligible.length);
+      final batch = eligible.sublist(offset, end);
+      await Future.wait([
+        for (var i = 0; i < batch.length; i++)
+          () async {
+            final node = batch[i];
+            node.stage = stage;
+            onProgress?.call(node.tag, stage, offset + i + 1, eligible.length);
+            try {
+              await test(node);
+            } catch (error) {
+              // A node-level failure must not prevent the rest of this stage.
+              node.fail(
+                stage,
+                'exception:' + error.runtimeType.toString() + ': ' + error.toString(),
+              );
+            }
+          }(),
+      ]);
+      await _save(allNodes);
     }
-    // Persist after each stage barrier so an interrupted run never looks
-    // like a completed result set, while retaining the latest per-node state.
-    await _save(allNodes);
   }
 }
 
