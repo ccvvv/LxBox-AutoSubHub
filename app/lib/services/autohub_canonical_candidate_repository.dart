@@ -25,17 +25,28 @@ class AutoHubCanonicalCandidateRepository {
 
   Future<AutoHubCanonicalCandidateSnapshot> fetchLatest() async {
     try {
-      final commitResponse = await _getJson(
-        Uri.parse('$_apiRoot/commits/$_branch'),
-      );
-      final commit = commitResponse['sha'];
-      if (commit is! String || !_isHex(commit, 40)) {
+      // The published branch also receives phone-receipt commits. Its HEAD is
+      // therefore not necessarily the commit that generated the candidate
+      // snapshot. Resolve the last-change commit for all four candidate files
+      // and require them to have been published atomically together.
+      final histories = await Future.wait([
+        _getJsonList(_historyUri('candidate/subscription.yaml')),
+        _getJsonList(_historyUri('candidate/manifest.json')),
+        _getJsonList(_historyUri('candidate/subscription-lxbox.json')),
+        _getJsonList(_historyUri('candidate/lxbox-identity.json')),
+      ]);
+      final commits = histories.map((items) {
+        final sha = items.isEmpty ? '' : items.first['sha'];
+        return sha is String ? sha : '';
+      }).toList(growable: false);
+      if (commits.any((sha) => !_isHex(sha, 40)) ||
+          commits.toSet().length != 1) {
         throw const FormatException(
-          'AutoSubHub returned an invalid candidate commit SHA.',
+          'The four official candidate files were not published in one atomic snapshot commit.',
         );
       }
-
-      final root = '$_rawRoot/$commit/candidate';
+      final candidateCommit = commits.first;
+      final root = '$_rawRoot/$candidateCommit/candidate';
       final files = await Future.wait([
         _getBytes(Uri.parse('$root/subscription.yaml')),
         _getBytes(Uri.parse('$root/manifest.json')),
@@ -43,7 +54,7 @@ class AutoHubCanonicalCandidateRepository {
         _getBytes(Uri.parse('$root/lxbox-identity.json')),
       ]);
       return _validate(
-        candidateCommit: commit,
+        candidateCommit: candidateCommit,
         candidateYamlBytes: files[0],
         manifestBytes: files[1],
         lxboxFeedBytes: files[2],
@@ -52,6 +63,28 @@ class AutoHubCanonicalCandidateRepository {
     } finally {
       if (_ownsClient) _client.close();
     }
+  }
+
+  Uri _historyUri(String path) => Uri.https(
+        'api.github.com',
+        '/repos/ccvvv/AutoSubHub/commits',
+        {
+          'path': path,
+          'sha': _branch,
+          'per_page': '1',
+        },
+      );
+
+  Future<List<Map<String, dynamic>>> _getJsonList(Uri uri) async {
+    final bytes = await _getBytes(uri);
+    final decoded = jsonDecode(utf8.decode(bytes));
+    if (decoded is! List) {
+      throw FormatException('Expected a JSON list from $uri.');
+    }
+    return decoded
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
   }
 
   Future<Map<String, dynamic>> _getJson(Uri uri) async {
