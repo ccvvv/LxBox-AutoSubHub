@@ -8420,12 +8420,10 @@
   "AutoSubHub · stages 1–6": {
     "value": "AutoSubHub · 第 1–6 阶段"
   },
-  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download. Connect LXBox VPN first. Results stay on this phone; no receipt upload or subscription modification.": {
-    "value": "自动六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → Android VPN/TUN 实际下载。请先连接 LXBox VPN。结果仅保存在本机；不上传回执，也不修改订阅。"
+  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download through each tested candidate. VPN permission is requested only when Stage 6 starts. Results stay on this phone; no receipt upload or subscription modification.": {
+    "value": "自动六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 通过每个被测节点进行 Android VPN/TUN 实际下载。仅在第六阶段开始时请求 VPN 权限。结果仅保存在本机；不上传回执，也不修改订阅。"
   },
-  "Connect LXBox VPN before starting the automatic six-stage test.": {
-    "value": "开始自动六阶段测试前，请先连接 LXBox VPN。"
-  },
+
   "Group %d/%d completed all six stages: VPN/TUN passed %d / %d.": {
     "value": "第 %d/%d 组完成六个阶段：VPN/TUN 通过 %d / %d。"
   },
@@ -8438,9 +8436,7 @@
   "Group %d/%d: no node passed the first five stages; skipping VPN/TUN.": {
     "value": "第 %d/%d 组：前五阶段没有节点通过，跳过 VPN/TUN。"
   },
-  "Select a VPN group before starting the test.": {
-    "value": "开始测试前请选择 VPN 分组。"
-  },
+
   "Start automatic stages 1–6": {
     "value": "开始自动六阶段测试"
   },
