@@ -173,9 +173,15 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
   Future<void> _run() async {
     final initialState = widget.homeController.state;
-    // Stages 1–5 use the isolated sing-box probe core and do not require the
-    // user's VPN to be connected. Stage 6 is deferred until a live VPN exists.
-    final group = initialState.selectedGroup ?? 'autohub-independent-probe';
+    final group = initialState.selectedGroup;
+    if (!initialState.tunnelUp) {
+      setState(() => _status = getLocalText.s("Connect LXBox VPN before starting the automatic six-stage test."));
+      return;
+    }
+    if (group == null || group.isEmpty) {
+      setState(() => _status = getLocalText.s("Select a VPN group before starting the test."));
+      return;
+    }
 
     setState(() {
       _running = true;
@@ -201,6 +207,82 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         nodeTags: probe.tags,
         probeRunId: probe.runId,
         configJson: probe.configJson,
+        onBatchCompleted: (batchIndex, batchTotal, batchResults) async {
+          final batchPassed = batchResults
+              .where((result) => result['passed_pre_tun'] == true)
+              .length;
+          if (batchPassed == 0) {
+            if (mounted) {
+              setState(() => _status = getLocalText.s(
+                "Group %d/%d: no node passed the first five stages; skipping VPN/TUN.",
+                batchIndex,
+                batchTotal,
+              ));
+            }
+            return null;
+          }
+
+          await AutoHubCandidateRuntime.instance.stopProbe();
+          try {
+            final tunCandidates = await AutoHubCandidateRuntime.instance.activateForTun(
+              home: widget.homeController,
+            );
+            final tunGroup = widget.homeController.state.selectedGroup;
+            if (tunGroup == null || tunGroup.isEmpty) {
+              throw StateError('The candidate VPN config did not expose a selected group.');
+            }
+            AutoHubProbeHandoff.instance.rebindGroup(tunGroup);
+            final handoffRunId = AutoHubProbeHandoff.instance.runId;
+            final tunResults = await _tunRunner.run(
+              home: widget.homeController,
+              group: tunGroup,
+              handoffRunId: handoffRunId,
+              candidateTags: tunCandidates,
+              onProgress: (tag, index, total) {
+                if (!mounted) return;
+                setState(() {
+                  _activeStage = 'tun';
+                  _activeTag = tag;
+                  _index = index;
+                  _total = total;
+                  _status = getLocalText.s(
+                    "Group %d/%d · VPN/TUN %d/%d · %s",
+                    batchIndex,
+                    batchTotal,
+                    index,
+                    total,
+                    tag,
+                  );
+                });
+              },
+              onNodeCompleted: (result) {
+                if (!mounted) return;
+                setState(() => _tunResults.add(result));
+              },
+            );
+            final tunPassed = tunResults.where((result) => result['passed_tun'] == true).length;
+            if (mounted) {
+              setState(() => _status = getLocalText.s(
+                "Group %d/%d completed all six stages: VPN/TUN passed %d / %d.",
+                batchIndex,
+                batchTotal,
+                tunPassed,
+                tunResults.length,
+              ));
+            }
+          } finally {
+            if (AutoHubCandidateRuntime.instance.hasActiveSession) {
+              await AutoHubCandidateRuntime.instance.restore();
+            }
+          }
+
+          // Restart the same immutable candidate snapshot only when another
+          // 1000-node group remains. The final group leaves the probe stopped.
+          if (batchIndex < batchTotal) {
+            return await AutoHubCandidateRuntime.instance.restartProbe();
+          }
+          return null;
+        },
         onNodeCompleted: (result) {
           if (!mounted) return;
           setState(() => _liveResults.insert(0, result));
@@ -212,27 +294,32 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             _activeStage = stage;
             _index = index;
             _total = total;
-            _status = getLocalText.s("Group %d/%d · %d/%d · %s · %s", batchIndex, batchCount, index, total, stage, tag);
+            _status = getLocalText.s(
+              "Group %d/%d · %d/%d · %s · %s",
+              batchIndex,
+              batchCount,
+              index,
+              total,
+              stage,
+              tag,
+            );
           });
         },
       );
       await AutoHubCandidateRuntime.instance.stopProbe();
       if (mounted) {
+        final preTunPassed = results.where((result) => result['passed_pre_tun'] == true).length;
+        final tunPassed = _tunResults.where((result) => result['passed_tun'] == true).length;
         setState(() {
           _results = results;
-          final passed = results.where((e) => e['passed_pre_tun'] == true).length;
-          _status = getLocalText.s("Stages 1–5 completed: %d / %d passed. Preparing VPN/TUN stage…", passed, results.length);
+          _status = getLocalText.s(
+            "All 1000-node groups completed. Pre-TUN passed: %d / %d · VPN/TUN passed: %d / %d.",
+            preTunPassed,
+            results.length,
+            tunPassed,
+            _tunResults.length,
+          );
         });
-      }
-
-      if (results.any((e) => e['passed_pre_tun'] == true)) {
-        if (widget.homeController.state.tunnelUp) {
-          await _runTunStage();
-        } else if (mounted) {
-          setState(() => _status = getLocalText.s("Stages 1–5 completed. Connect VPN, then run Stage 6 here."));
-        }
-      } else if (mounted) {
-        setState(() => _status = getLocalText.s("Stages 1–5 completed. No node passed all pre-TUN gates; Stage 6 was skipped."));
       }
     } catch (error) {
       await AutoHubCandidateRuntime.instance.stopProbe();
