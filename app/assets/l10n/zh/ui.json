@@ -8545,5 +8545,8 @@
   },
   "Remove stored token": {
     "value": "删除已保存的 Token"
+  },
+  "github_pat_…": {
+    "value": "github_pat_…"
   }
 }
