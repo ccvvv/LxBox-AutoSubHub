@@ -25,6 +25,14 @@ object ConfigManager {
     @Volatile
     private var cached: Cached? = null
 
+    /// Временная конфигурация диагностической сессии. Живёт только в :bg:
+    /// не записывается в ConfigFile и исчезает при завершении процесса.
+    /// sessionId не позволяет старой UI-сессии очистить более новую.
+    private data class TemporaryConfig(val sessionId: String, val text: String)
+
+    @Volatile
+    private var temporaryConfig: TemporaryConfig? = null
+
     /// Растёт на каждое «конфиг сохранён». Чтение, начатое до записи, кладёт
     /// в кэш только своё поколение: иначе прочитанный до записи старый текст
     /// ложился в кэш после [invalidate] и жил до следующего сохранения —
@@ -33,6 +41,7 @@ object ConfigManager {
     private val generation = java.util.concurrent.atomic.AtomicLong()
 
     fun load(): String {
+        temporaryConfig?.let { return it.text }
         val gen = generation.get()
         cached?.let { if (it.generation == gen) return it.text }
         val content = ConfigFile.read(BoxApplication.application) ?: return "{}"
@@ -41,6 +50,29 @@ object ConfigManager {
         }
         return content
     }
+
+    /// Установить конфигурацию только в памяти сервисного процесса.
+    /// Ограничение размера защищает Binder/codec и ядро от случайной передачи файла.
+    @Synchronized
+    fun setTemporary(sessionId: String, text: String): Boolean {
+        if (sessionId.isBlank() || sessionId.length > 128) return false
+        if (text.isBlank() || text.length > 8 * 1024 * 1024) return false
+        val root = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return false
+        if (root.optJSONArray("outbounds") == null) return false
+        temporaryConfig = TemporaryConfig(sessionId, text)
+        return true
+    }
+
+    /// Очистить только конфигурацию, принадлежащую указанной сессии.
+    @Synchronized
+    fun clearTemporary(sessionId: String): Boolean {
+        val current = temporaryConfig ?: return true
+        if (sessionId.isBlank() || current.sessionId != sessionId) return false
+        temporaryConfig = null
+        return true
+    }
+
+    fun hasTemporary(): Boolean = temporaryConfig != null
 
     /// Файл переписан стороной окна — следующий [load] читает с диска.
     fun invalidate() {
