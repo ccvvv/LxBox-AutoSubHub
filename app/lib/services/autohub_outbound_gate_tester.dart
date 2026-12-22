@@ -1,3 +1,5 @@
+import 'dart:convert' show utf8;
+
 import '../vpn/cc_channel.dart';
 import 'diagnostics/connection_test.dart';
 
@@ -133,7 +135,9 @@ class AutoHubOutboundGateTester {
         tag,
         link: url,
         timeoutMs: _timeout.inMilliseconds,
-        maxBytes: streaming ? 200000 : 1024,
+        maxBytes: streaming
+            ? ((name == 'netflix' || name == 'disney_plus') ? 200000 : 65536)
+            : 1024,
         userAgent: streaming
             ? 'AutoSubHub-Streaming-Check/1.0'
             : _userAgent,
@@ -172,7 +176,7 @@ class AutoHubOutboundGateTester {
       final expected = name == 'google' ? 204 : 200;
       final redirectHostsAllowed = _redirectsAllowed(name, url, result.redirects);
       final contentType = _header(result.headers, 'content-type').toLowerCase();
-      final sampleBytes = result.content.codeUnits.length;
+      final sampleBytes = utf8.encode(result.content).length;
       final bodyValid = name == 'google' ||
           (sampleBytes > 0 &&
               (contentType.contains('text/html') ||
@@ -219,7 +223,7 @@ class AutoHubOutboundGateTester {
       final location = Uri.tryParse(hop.location);
       if (location == null) return false;
       current = current.resolveUri(location);
-      final host = current.host.toLowerCase().replaceFirst(RegExp(r'^www\\.'), '');
+      final host = current.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
       final originalHost = original.host.toLowerCase().replaceFirst(RegExp(r'^www\\.'), '');
       final matches = host == originalHost ||
           host.endsWith('.$originalHost') ||
@@ -292,7 +296,7 @@ class AutoHubOutboundGateTester {
   }
 
   int _readBilibiliCode(String text) {
-    final match = RegExp(r'"code"\\s*:\\s*(-?\\d+)').firstMatch(text);
+    final match = RegExp(r'"code"\s*:\s*(-?\d+)').firstMatch(text);
     return int.tryParse(match?.group(1) ?? '') ?? -2147483648;
   }
 }
