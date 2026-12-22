@@ -168,8 +168,8 @@ class AutoHubTunStageRunner {
               client = HttpClient()
                 ..connectionTimeout = _connectDeadline
                 ..idleTimeout = _downloadDeadline
-                ..findProxy = (_) => 'DIRECT'
-                ..connectionFactory = socketFactory.connect;
+                ..connectionFactory = socketFactory.connect
+                ..findProxy = (_) => 'DIRECT';
 
               final expected = expectedEgress[tag]!;
               final egressBefore = await _readEgressIp(client);
@@ -444,7 +444,7 @@ class _WorkerSocketFactory {
     final portCount = _lastPort - _firstPort + 1;
     Object? lastError;
     final attempts = math.min(portCount, math.max(32, addresses.length * 8));
-    final deadline = DateTime.now().add(_connectDeadline);
+    final deadline = DateTime.now().add(AutoHubTunStageRunner._connectDeadline);
     for (var attempt = 0; attempt < attempts; attempt++) {
       final remaining = deadline.difference(DateTime.now());
       if (remaining <= Duration.zero) break;
