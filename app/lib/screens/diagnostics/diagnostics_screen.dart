@@ -60,13 +60,13 @@ class DiagnosticsScreen extends StatelessWidget {
                 icon: const Icon(Icons.straighten),
                 text: getLocalText.s("Path MTU"),
               ),
-              const Tab(
-                icon: Icon(Icons.vpn_lock_outlined),
-                text: 'AutoHub TUN',
+              Tab(
+                icon: const Icon(Icons.vpn_lock_outlined),
+                text: getLocalText.s("AutoHub TUN"),
               ),
-              const Tab(
-                icon: Icon(Icons.filter_alt_outlined),
-                text: 'AutoHub Probe',
+              Tab(
+                icon: const Icon(Icons.filter_alt_outlined),
+                text: getLocalText.s("AutoHub Probe"),
               ),
             ],
           ),
