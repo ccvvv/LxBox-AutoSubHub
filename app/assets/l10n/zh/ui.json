@@ -8542,5 +8542,8 @@
   },
   "AutoSubHub": {
     "value": "AutoSubHub"
+  },
+  "Remove stored token": {
+    "value": "删除已保存的 Token"
   }
 }
