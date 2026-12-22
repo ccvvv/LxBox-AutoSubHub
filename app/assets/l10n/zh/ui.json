@@ -8398,11 +8398,26 @@
   },
   "%s · %s": {
     "value": "%s · %s"
+  },
+  "External test sources": {
+    "value": "外部测速订阅源"
+  },
+  "No external test sources yet.": {
+    "value": "尚未添加外部测速订阅源。"
+  },
+  "Candidate config active; finish Stage 6 or restore the original VPN config.": {
+    "value": "候选配置已启用；请完成第六阶段，或恢复原 VPN 配置。"
+  },
+  "Original VPN config restored.": {
+    "value": "已恢复原 VPN 配置。"
+  },
+  "Restore original VPN config": {
+    "value": "恢复原 VPN 配置"
+  },
+  "%d nodes · %s": {
+    "value": "%d 个节点 · %s"
+  },
+  "https://…": {
+    "value": "https://…"
   }
-,
-  "External test sources": {"value": "外部测速订阅源"},
-  "No external test sources yet.": {"value": "尚未添加外部测速订阅源。"},
-  "Candidate config active; finish Stage 6 or restore the original VPN config.": {"value": "候选配置已启用；请完成第六阶段，或恢复原 VPN 配置。"},
-  "Original VPN config restored.": {"value": "已恢复原 VPN 配置。"},
-  "Restore original VPN config": {"value": "恢复原 VPN 配置"}
 }
