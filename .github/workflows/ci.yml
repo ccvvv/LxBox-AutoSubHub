@@ -14,7 +14,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, autohub-integration]
     tags:
       - "v*"
   pull_request:
