@@ -16,7 +16,13 @@ class AutoHubTcpGateResult {
   final String address;
   final String error;
 
-  bool get passed => status == 'connected' || status == 'not_applicable';
+  // Match NewApp's gate semantics: only explicit timeout/refused outcomes
+  // fail the node. Resolver, socket, or local-network errors are inconclusive
+  // and must not be mistaken for proof that the proxy endpoint is dead.
+  bool get passed =>
+      status == 'connected' ||
+      status == 'not_applicable' ||
+      status == 'inconclusive';
   bool get notApplicable => status == 'not_applicable';
 }
 
@@ -117,8 +123,18 @@ class AutoHubTcpGate {
       );
       elapsedMs += result.elapsedMs;
     }
+    final status = switch (result.status) {
+      'connected' => 'connected',
+      'timeout' || 'refused' => 'failed',
+      'dns_error' ||
+      'connect_error' ||
+      'no_network' ||
+      'protect_failed' ||
+      'native_error' => 'inconclusive',
+      _ => 'inconclusive',
+    };
     return AutoHubTcpGateResult(
-      status: result.status,
+      status: status,
       elapsedMs: elapsedMs,
       address: result.address,
       error: result.error,
