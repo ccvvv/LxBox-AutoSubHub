@@ -89,19 +89,25 @@ class AutoHubCandidateRuntime {
     final home = _home;
     final group = _originalGroup;
     final node = _originalNode;
-    if (home != null && group != null && node != null) {
-      final deadline = DateTime.now().add(const Duration(seconds: 12));
+    if (home != null && group != null) {
+      final deadline = DateTime.now().add(const Duration(seconds: 15));
       while (DateTime.now().isBefore(deadline) &&
-          (home.state.selectedGroup != group || !home.state.nodes.contains(node))) {
+          (home.state.selectedGroup != group ||
+              (node != null && !home.state.nodes.contains(node)))) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
-      if (home.state.tunnelUp &&
-          home.state.selectedGroup == group &&
-          home.state.nodes.contains(node) &&
-          home.state.activeInGroup != node) {
-        final restored = await home.switchNode(node);
-        if (!restored || home.state.activeInGroup != node) {
-          throw StateError('Original node could not be reselected after restoring the saved VPN config.');
+      if (!home.state.tunnelUp || home.state.selectedGroup != group) {
+        throw StateError('Saved VPN config returned, but the original selector group was not restored.');
+      }
+      if (node != null) {
+        if (!home.state.nodes.contains(node)) {
+          throw StateError('Saved VPN config returned, but the original node is missing from its group.');
+        }
+        if (home.state.activeInGroup != node) {
+          final restored = await home.switchNode(node);
+          if (!restored || home.state.activeInGroup != node) {
+            throw StateError('Original node could not be reselected after restoring the saved VPN config.');
+          }
         }
       }
     }
