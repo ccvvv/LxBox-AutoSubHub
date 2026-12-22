@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../vpn/platform_channels.dart';
+import '../../vpn/cc_channel.dart';
 
 import '../../controllers/home_controller.dart';
 import '../../services/autohub_probe_handoff.dart';
@@ -44,6 +45,7 @@ class _TunProbeResult {
 class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   static const int _maxBytes = 1024 * 1024;
   static const Duration _timeout = Duration(seconds: 15);
+  static const String _egressIpUrl = 'https://api64.ipify.org?format=json';
   static const String _storageKey = 'autohub_local_tun_results_v1';
   final AutoHubProbeHandoff _handoff = AutoHubProbeHandoff.instance;
 
@@ -129,6 +131,67 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
       return false;
     } catch (_) {
       return false;
+    }
+  }
+
+  String _parseEgressIp(String body) {
+    final decoded = jsonDecode(body);
+    final raw = decoded is Map ? decoded['ip']?.toString() : null;
+    final address = raw == null ? null : InternetAddress.tryParse(raw.trim());
+    if (address == null) {
+      throw StateError('Egress IP response is invalid');
+    }
+    return address.address;
+  }
+
+  Future<String> _readOutboundEgressIp(String tag) async {
+    final result = await CcChannel.instance.getUrlViaOutbound(
+      tag,
+      link: _egressIpUrl,
+      timeoutMs: 8000,
+      maxBytes: 1024,
+      userAgent: 'LXBox-AutoSubHub-Route-Check/1',
+    );
+    if (!result.ok || result.status != HttpStatus.ok || result.truncated) {
+      throw StateError(
+        'Selected outbound egress check failed: HTTP ${result.status} ${result.error}',
+      );
+    }
+    return _parseEgressIp(result.content);
+  }
+
+  Future<String> _readTunEgressIp() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client.getUrl(Uri.parse(_egressIpUrl))
+          .timeout(const Duration(seconds: 8));
+      request.followRedirects = false;
+      request.headers
+        ..set(HttpHeaders.cacheControlHeader, 'no-cache, no-store')
+        ..set(HttpHeaders.acceptEncodingHeader, 'identity')
+        ..set(HttpHeaders.userAgentHeader, 'LXBox-AutoSubHub-Route-Check/1');
+      final response = await request.close().timeout(const Duration(seconds: 8));
+      if (response.statusCode != HttpStatus.ok) {
+        throw StateError('TUN egress check returned HTTP ${response.statusCode}');
+      }
+      final body = await utf8.decoder.bind(response).join()
+          .timeout(const Duration(seconds: 8));
+      return _parseEgressIp(body);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Compare the selected outbound's own exit IP with an ordinary HttpClient
+  /// request. The latter must traverse Android VPNService/TUN. This is a
+  /// routing-attribution check only; the IP is never scored or quality-filtered.
+  Future<void> _verifySelectedEgress(String tag) async {
+    final outboundIp = await _readOutboundEgressIp(tag);
+    final tunIp = await _readTunEgressIp();
+    if (outboundIp != tunIp) {
+      throw StateError(
+        'TUN egress does not match selected outbound (outbound=$outboundIp, tun=$tunIp)',
+      );
     }
   }
 
@@ -287,6 +350,11 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
             'refusing to label this download as a TUN measurement',
           );
         }
+        // Confirm that ordinary app traffic through TUN exits through the
+        // exact outbound currently selected in sing-box, not a bypass/direct
+        // route. A mismatch is an attribution failure, never a node-quality
+        // verdict.
+        await _verifySelectedEgress(tag);
 
         if (mounted) {
           setState(() => _status =
@@ -301,7 +369,17 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
             _home.state.activeInGroup == tag &&
             _handoff.runId == handoffRunId;
         final vpnStillActive = await _isAndroidVpnRouteActive();
-        if (!stillSameNode || !vpnStillActive) {
+        var egressVerified = stillSameNode && vpnStillActive;
+        String? egressError;
+        if (egressVerified) {
+          try {
+            await _verifySelectedEgress(tag);
+          } catch (error) {
+            egressVerified = false;
+            egressError = error.toString();
+          }
+        }
+        if (!stillSameNode || !vpnStillActive || !egressVerified) {
           result = _TunProbeResult(
             tag: tag,
             bytes: 0,
@@ -309,7 +387,9 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
             speedBps: 0,
             error: !stillSameNode
                 ? 'VPN/node changed during download; result discarded'
-                : 'Android VPN route lost during download; result discarded',
+                : !vpnStillActive
+                    ? 'Android VPN route lost during download; result discarded'
+                    : 'TUN egress attribution failed; result discarded: $egressError',
           );
           if (mounted) {
             setState(() {
