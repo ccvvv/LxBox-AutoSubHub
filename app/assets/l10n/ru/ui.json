@@ -8642,17 +8642,8 @@
   "Group: %s": {
     "value": "Группа: %s"
   },
-  "Nodes in group: %d": {
-    "value": "Узлов в группе: %d"
-  },
   "Testing…": {
     "value": "Проверка…"
-  },
-  "Start stages 1–5": {
-    "value": "Запустить этапы 1–5"
-  },
-  "Connect VPN and select a group with nodes first.": {
-    "value": "Сначала подключите VPN и выберите группу с узлами."
   },
   "Starting stages 1–5…": {
     "value": "Запуск этапов 1–5…"
@@ -8717,9 +8708,6 @@
   "VPN/TUN test %d/%d: %s": {
     "value": "Проверка VPN/TUN %d/%d: %s"
   },
-  "VPN route or selected node changed; final stage aborted.": {
-    "value": "Маршрут VPN или выбранный узел изменился. Финальный этап прерван."
-  },
   "Final VPN/TUN stage stopped: %s": {
     "value": "Финальный этап VPN/TUN остановлен: %s"
   },
@@ -8741,17 +8729,11 @@
   "%d/%d · %s · %s": {
     "value": "%d/%d · %s · %s"
   },
-  "%s · %s": {
-    "value": "%s · %s"
-  },
   "External test sources": {
     "value": "Внешние источники для тестирования"
   },
   "No external test sources yet.": {
     "value": "Внешние источники для тестирования ещё не добавлены."
-  },
-  "Candidate config active; finish Stage 6 or restore the original VPN config.": {
-    "value": "Временная конфигурация активна; завершите этап 6 или восстановите исходную конфигурацию VPN."
   },
   "Original VPN config restored.": {
     "value": "Исходная конфигурация VPN восстановлена."
@@ -8764,5 +8746,50 @@
   },
   "https://…": {
     "value": "https://…"
+  },
+  "%d%%": {
+    "value": "%d%%"
+  },
+  "Activate candidates for Stage 6 TUN test": {
+    "value": "Активировать кандидатов для теста TUN на этапе 6"
+  },
+  "Candidate config active. Continue to Stage 6.": {
+    "value": "Конфигурация кандидатов активна. Продолжите этап 6."
+  },
+  "Completed nodes: %d": {
+    "value": "Завершено узлов: %d"
+  },
+  "Current group nodes: %d (independent candidates are loaded from selected sources)": {
+    "value": "Узлов в текущей группе: %d (независимые кандидаты загружаются из выбранных источников)"
+  },
+  "Currently testing: %s · %s": {
+    "value": "Тестируется: %s · %s"
+  },
+  "Node %d / %d": {
+    "value": "Узел %d / %d"
+  },
+  "Node egress verification failed; continuing.": {
+    "value": "Проверка выхода узла не пройдена; продолжаем."
+  },
+  "Node failed egress verification; continuing with the next node.": {
+    "value": "Узел не прошёл проверку выхода; переходим к следующему."
+  },
+  "Stage 6 activation failed: %s": {
+    "value": "Не удалось активировать этап 6: %s"
+  },
+  "Stages 1–5 complete. Candidate config is ready for Stage 6.": {
+    "value": "Этапы 1–5 завершены. Конфигурация кандидатов готова к этапу 6."
+  },
+  "Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6.": {
+    "value": "Этапы 1–5 завершены. Подключите VPN, затем активируйте кандидатов для этапа 6."
+  },
+  "Start stages 1–5 (VPN not required)": {
+    "value": "Запустить этапы 1–5 (VPN не требуется)"
+  },
+  "TUN download %d/%d: %s": {
+    "value": "Загрузка через TUN %d/%d: %s"
+  },
+  "VPN route changed; final stage aborted.": {
+    "value": "Маршрут VPN изменился; заключительный этап прерван."
   }
 }
