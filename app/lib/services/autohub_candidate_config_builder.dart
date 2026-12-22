@@ -209,6 +209,7 @@ class AutoHubCandidateConfigBuilder {
         });
         tunWorkerRules.add({
           'inbound': tunInboundTags,
+          'package_name': ['com.leadaxe.lxbox'],
           'network': ['tcp'],
           'source_port_range': [sourcePortRange],
           'action': 'route',
