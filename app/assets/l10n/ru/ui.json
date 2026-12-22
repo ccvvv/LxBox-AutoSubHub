@@ -8744,4 +8744,10 @@
   "%s · %s": {
     "value": "%s · %s"
   }
+,
+  "External test sources": {"value": "Внешние источники для тестирования"},
+  "No external test sources yet.": {"value": "Внешние источники для тестирования ещё не добавлены."},
+  "Candidate config active; finish Stage 6 or restore the original VPN config.": {"value": "Временная конфигурация активна; завершите этап 6 или восстановите исходную конфигурацию VPN."},
+  "Original VPN config restored.": {"value": "Исходная конфигурация VPN восстановлена."},
+  "Restore original VPN config": {"value": "Восстановить исходную конфигурацию VPN"}
 }
