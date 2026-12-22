@@ -8449,5 +8449,8 @@
   },
   "VPN/TUN results: %d / %d passed": {
     "value": "VPN/TUN 结果：%d / %d 通过"
+  },
+  "Stage %s: %d/%d complete · %d passed · %d failed · %d pending": {
+    "value": "阶段 %s：完成 %d/%d · 通过 %d · 失败 %d · 待测 %d"
   }
 }
