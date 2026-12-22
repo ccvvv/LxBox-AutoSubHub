@@ -59,6 +59,7 @@ class AutoHubPipelineCoordinator {
     required int probeRunId,
     required String configJson,
     void Function(String tag, String stage, int index, int total, int batchIndex, int batchCount)? onProgress,
+    void Function(String stage, int completed, int passed, int failed, int total)? onStageProgress,
     void Function(int batchIndex, int batchTotal)? onBatchProgress,
     Future<int?> Function(int batchIndex, int batchTotal, List<Map<String, dynamic>> batchResults)? onBatchCompleted,
     void Function(Map<String, dynamic> result)? onNodeCompleted,
@@ -118,6 +119,7 @@ class AutoHubPipelineCoordinator {
           eligible: batchNodes,
           concurrency: _tcpConcurrency,
           onProgress: onProgress,
+          onStageProgress: onStageProgress,
           batchIndex: batchIndex,
           batchCount: batchTotal,
           test: (node) async {
@@ -277,16 +279,25 @@ class AutoHubPipelineCoordinator {
     required List<_AutoHubNodeRun> eligible,
     required int concurrency,
     required void Function(String, String, int, int, int, int)? onProgress,
+    required void Function(String, int, int, int, int)? onStageProgress,
     required int batchIndex,
     required int batchCount,
     required Future<void> Function(_AutoHubNodeRun node) test,
   }) async {
     // Empty stages are valid: if the previous gate passed no nodes, skip this
     // stage without creating an empty Future.wait or reporting fake progress.
-    if (eligible.isEmpty) return;
+    if (eligible.isEmpty) {
+      onStageProgress?.call(stage, 0, 0, 0, 0);
+      return;
+    }
     if (concurrency <= 0) {
       throw ArgumentError.value(concurrency, 'concurrency', 'Must be greater than zero');
     }
+
+    var completed = 0;
+    var passed = 0;
+    var failed = 0;
+    onStageProgress?.call(stage, 0, 0, 0, eligible.length);
 
     // Concurrency is a ceiling, not a required batch size. The final batch may
     // contain fewer nodes, and each batch completes before the next one starts.
@@ -309,6 +320,13 @@ class AutoHubPipelineCoordinator {
                 'exception:${error.runtimeType}: $error',
               );
             }
+            completed++;
+            if (node.stagePassed(stage)) {
+              passed++;
+            } else {
+              failed++;
+            }
+            onStageProgress?.call(stage, completed, passed, failed, eligible.length);
           }(),
       ]);
       await _save(allNodes);
@@ -342,6 +360,16 @@ class _AutoHubNodeRun {
 
   bool get passed =>
       tcpPassed && proxyPassed && appPassed && streamPassed && downloadPassed;
+
+  bool stagePassed(String value) => switch (value) {
+        'tcp' => tcpPassed,
+        'singbox_proxy' => proxyPassed,
+        'applications' => appPassed,
+        'streaming' => streamPassed,
+        'proxy_download' => downloadPassed,
+        _ => false,
+      };
+
 
   Map<String, dynamic> toResult() => {
         'tag': tag,
