@@ -17,6 +17,7 @@ class AutoHubCandidateRuntime {
   HomeController? _home;
   String? _originalGroup;
   String? _originalNode;
+  bool _originalTunnelWasUp = false;
   AutoHubCandidateConfig? _built;
   int? _probeRunId;
   final CcChannel _probeChannel = CcChannel.instance;
@@ -82,23 +83,19 @@ class AutoHubCandidateRuntime {
     if (built == null || _probeRunId != null) {
       throw StateError('Complete and stop the independent probe before Stage 6.');
     }
-    if (!home.state.tunnelUp) {
-      throw StateError('Connect LXBox VPN before the real TUN stage.');
-    }
+    final tunnelWasUp = home.state.tunnelUp;
     final group = home.state.selectedGroup;
-    if (group == null || group.isEmpty) {
-      throw StateError('Select a VPN group before Stage 6.');
-    }
-    final originalNode = home.state.activeInGroup;
+    final originalNode = tunnelWasUp ? home.state.activeInGroup : null;
     final sessionId = 'autohub-tun-${DateTime.now().microsecondsSinceEpoch}';
     await _session.install(sessionId: sessionId, config: built.configJson,
-        liveMarker: built.configMarker);
+        liveMarker: built.configMarker, tunnelWasUp: tunnelWasUp);
     _home = home;
     _originalGroup = group;
     _originalNode = originalNode;
+    _originalTunnelWasUp = tunnelWasUp;
     final deadline = DateTime.now().add(const Duration(seconds: 20));
     while (DateTime.now().isBefore(deadline) &&
-        !built.candidateTags.any(home.state.nodes.contains)) {
+        (!home.state.tunnelUp || !built.candidateTags.any(home.state.nodes.contains))) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
     final liveTags = home.state.nodes.toSet();
@@ -107,7 +104,12 @@ class AutoHubCandidateRuntime {
       await restore();
       throw StateError('Candidate nodes are not available in the active VPN group.');
     }
-    AutoHubProbeHandoff.instance.rebindGroup(group);
+    final activeGroup = home.state.selectedGroup;
+    if (activeGroup == null || activeGroup.isEmpty) {
+      await restore();
+      throw StateError('The candidate VPN started, but no selectable VPN group was reported.');
+    }
+    AutoHubProbeHandoff.instance.rebindGroup(activeGroup);
     return selectable;
   }
 
@@ -182,7 +184,7 @@ class AutoHubCandidateRuntime {
     final home = _home;
     final group = _originalGroup;
     final node = _originalNode;
-    if (home != null && group != null) {
+    if (home != null && _originalTunnelWasUp && group != null) {
       final deadline = DateTime.now().add(const Duration(seconds: 15));
       while (DateTime.now().isBefore(deadline) &&
           (home.state.selectedGroup != group ||
@@ -207,5 +209,6 @@ class AutoHubCandidateRuntime {
     _home = null;
     _originalGroup = null;
     _originalNode = null;
+    _originalTunnelWasUp = false;
   }
 }
