@@ -331,6 +331,9 @@ internal object BgCcMethods {
         "probeUrlTest" -> ProbeSession.urlTest(
             a.long("runId", 0L), a.str("tag"), a.str("link"), a.int("timeoutMs", 0),
         )
+        "probeSelectOutbound" -> ProbeSession.selectOutbound(
+            a.long("runId", 0L), a.str("selectorTag"), a.str("nodeTag"),
+        )
         "probeGetUrl" -> ProbeSession.getUrl(
             a.long("runId", 0L), a.str("tag"), a.str("link"), a.int("timeoutMs", 0),
             a.int("maxBytes", 0), a.str("userAgent"), headerPairsArg(a.get<Any>("headers")),
