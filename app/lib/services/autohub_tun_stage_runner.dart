@@ -212,7 +212,7 @@ class AutoHubTunStageRunner {
     var bytes = 0;
     var firstByteSeen = false;
     var timedOut = false;
-    final stopwatch = Stopwatch();
+    final stopwatch = Stopwatch()..start();
     final operation = () async {
       final request = await client.getUrl(Uri.parse(_downloadUrl));
       request.followRedirects = false;
@@ -226,10 +226,7 @@ class AutoHubTunStageRunner {
       }
       await for (final chunk in response) {
         if (chunk.isEmpty || timedOut) continue;
-        if (!firstByteSeen) {
-          firstByteSeen = true;
-          stopwatch.start();
-        }
+        if (!firstByteSeen) firstByteSeen = true;
         bytes += math.min(_downloadBytes - bytes, chunk.length).toInt();
         final elapsed = stopwatch.elapsedMilliseconds;
         final speed = elapsed <= 0 ? 0 : (bytes * 1000) ~/ elapsed;
