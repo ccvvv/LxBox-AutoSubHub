@@ -8548,5 +8548,11 @@
   },
   "github_pat_…": {
     "value": "github_pat_…"
+  },
+  "Your Android version doesn't support an in-app prompt. ": {
+    "value": "你的 Android 版本不支持应用内提示。 "
+  },
+  "Could not request tile add (%s). ": {
+    "value": "无法请求添加快捷设置磁贴（%s）。 "
   }
 }
