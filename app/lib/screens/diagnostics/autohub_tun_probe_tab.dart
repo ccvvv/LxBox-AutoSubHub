@@ -12,6 +12,7 @@ import '../../vpn/cc_channel.dart';
 
 import '../../controllers/home_controller.dart';
 import '../../services/autohub_probe_handoff.dart';
+import '../../services/l10n/locale_controller.dart';
 
 /// Final AutoSubHub stage: test only the candidates handed off by stages 1–5
 /// through the already-running Android VPN/TUN. No explicit proxy is used.
@@ -50,7 +51,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   final AutoHubProbeHandoff _handoff = AutoHubProbeHandoff.instance;
 
   bool _running = false;
-  String _status = 'Waiting for stages 1–5.';
+  String _status = getLocalText.s("Waiting for stages 1–5.");
   final List<_TunProbeResult> _results = [];
 
   HomeController get _home => widget.homeController;
@@ -115,8 +116,8 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
     setState(() {
       _results.clear();
       _status = _handoff.passedNodeTags.isEmpty
-          ? 'No nodes passed all pre-TUN stages.'
-          : '${_handoff.passedNodeTags.length} nodes received from stages 1–5.';
+          ? getLocalText.s("No nodes passed all pre-TUN stages.")
+          : getLocalText.s("%d nodes received from stages 1–5.", _handoff.passedNodeTags.length);
     });
   }
 
@@ -272,15 +273,15 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
     final state = _home.state;
 
     if (!_handoff.preTunCompleted || candidates.isEmpty || group == null) {
-      setState(() => _status = 'Waiting: stages 1–5 have not completed or no node passed all five gates.');
+      setState(() => _status = getLocalText.s("Waiting: stages 1–5 have not completed or no node passed all five gates."));
       return;
     }
     if (!state.tunnelUp) {
-      setState(() => _status = 'Start the LXBox VPN first.');
+      setState(() => _status = getLocalText.s("Start the LXBox VPN first."));
       return;
     }
     if (state.selectedGroup != group) {
-      setState(() => _status = 'Selected group changed; restart the pipeline.');
+      setState(() => _status = getLocalText.s("Selected group changed; restart the pipeline."));
       return;
     }
 
@@ -290,14 +291,14 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
     final invalid = candidates.where((tag) => !liveTags.contains(tag)).toList();
     if (invalid.isNotEmpty) {
       setState(() => _status =
-          'Candidate list is stale (${invalid.length} nodes missing). Restart the pipeline.');
+          getLocalText.s("Candidate list is stale (%d nodes missing). Restart the pipeline.", invalid.length));
       return;
     }
 
     final originalNode = state.activeInGroup;
     setState(() {
       _running = true;
-      _status = 'Starting final VPN/TUN stage for ${candidates.length} passed nodes…';
+      _status = getLocalText.s("Starting final VPN/TUN stage for %d passed nodes…", candidates.length);
       _results.clear();
     });
 
@@ -306,7 +307,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
         if (!_home.state.tunnelUp ||
             _home.state.selectedGroup != group ||
             _handoff.runId != handoffRunId) {
-          _status = 'VPN/group/pipeline changed; final stage aborted.';
+          _status = getLocalText.s("VPN/group/pipeline changed; final stage aborted.");
           break;
         }
 
@@ -323,7 +324,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
                   speedBps: 0,
                   error: 'Node selection not confirmed',
                 ));
-                _status = 'Could not activate passed node: $tag';
+                _status = getLocalText.s("Could not activate passed node: %s", tag);
               });
             }
             continue;
@@ -358,7 +359,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
 
         if (mounted) {
           setState(() => _status =
-              'VPN/TUN test ${i + 1}/${candidates.length}: $tag');
+              getLocalText.s("VPN/TUN test %d/%d: %s", i + 1, candidates.length, tag));
         }
         var result = await _measure(tag);
         // Re-check the Android VPN transport and selector after the transfer.
@@ -394,7 +395,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           if (mounted) {
             setState(() {
               _results.add(result);
-              _status = 'VPN route or selected node changed; final stage aborted.';
+              _status = getLocalText.s("VPN route or selected node changed; final stage aborted.");
             });
             await _persistResults();
           }
@@ -407,7 +408,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _status = 'Final VPN/TUN stage stopped: $error');
+        setState(() => _status = getLocalText.s("Final VPN/TUN stage stopped: %s", error));
       }
     } finally {
       // Restore the original user selection only if this is still the same
@@ -421,7 +422,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
         } catch (error) {
           if (mounted) {
             setState(() => _status =
-                'Test ended, but restoring the original node failed: $error');
+                getLocalText.s("Test ended, but restoring the original node failed: %s", error));
           }
         }
       }
@@ -430,7 +431,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           _running = false;
           if (!_status.startsWith('Final VPN/TUN stage stopped:') &&
               !_status.startsWith('Test ended, but restoring')) {
-            _status = 'Final VPN/TUN stage finished. Upstream stage results were not modified.';
+            _status = getLocalText.s("Final VPN/TUN stage finished. Upstream stage results were not modified.");
           }
         });
       }
@@ -457,28 +458,25 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              'AutoSubHub · Final VPN/TUN stage',
+              getLocalText.s("AutoSubHub · Final VPN/TUN stage"),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            const Text(
-              'This stage accepts only nodes published after all five pre-TUN gates completed. '
-              'It does not rescan the subscription or filter '
-              'nodes by protocol. Downloads use ordinary HTTPS without an '
-              'explicit proxy, through the active LXBox VPN/TUN.',
+            Text(
+              getLocalText.s("This stage accepts only nodes published after all five pre-TUN gates completed. It does not rescan the subscription or filter nodes by protocol. Downloads use ordinary HTTPS without an explicit proxy, through the active LXBox VPN/TUN."),
             ),
             const SizedBox(height: 12),
-            Text('Tunnel: ${_home.state.tunnelUp ? "Connected" : "Disconnected"}'),
-            Text('Handoff group: ${_handoff.group ?? "—"}'),
-            Text('Pre-TUN pipeline complete: ${_handoff.preTunCompleted ? "Yes" : "No"}'),
-            Text('Passed all five pre-TUN gates: ${nodes.length}'),
+            Text(getLocalText.s("Tunnel: %s", getLocalText.s(_home.state.tunnelUp ? "Connected" : "Disconnected"))),
+            Text(getLocalText.s("Handoff group: %s", _handoff.group ?? "—")),
+            Text(getLocalText.s("Pre-TUN pipeline complete: %s", getLocalText.s(_handoff.preTunCompleted ? "Yes" : "No"))),
+            Text(getLocalText.s("Passed all five pre-TUN gates: %d", nodes.length)),
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: _running || !_handoff.preTunCompleted || nodes.isEmpty ? null : _run,
               icon: const Icon(Icons.play_arrow),
               label: Text(_running
-                  ? 'Testing…'
-                  : 'Test ${nodes.length} passed nodes through TUN'),
+                  ? getLocalText.s("Testing…")
+                  : getLocalText.s("Test %d passed nodes through TUN", nodes.length)),
             ),
             const SizedBox(height: 12),
             if (_running) const LinearProgressIndicator(),
@@ -505,15 +503,13 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
                   trailing: Text(
                     rankedResults[rank].passed
                         ? _formatSpeed(rankedResults[rank].speedBps)
-                        : 'Failed',
+                        : getLocalText.s("Failed"),
                   ),
                 ),
               ),
             const SizedBox(height: 8),
             Text(
-              'The stage coordinator must publish the final passed-node list '
-              'through AutoHubProbeHandoff after stage 5. This screen never '
-              'chooses replacement candidates.',
+              getLocalText.s("The stage coordinator must publish the final passed-node list through AutoHubProbeHandoff after stage 5. This screen never chooses replacement candidates."),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
