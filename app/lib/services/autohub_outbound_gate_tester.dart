@@ -1,7 +1,6 @@
 import 'dart:convert' show utf8;
 
 import '../vpn/cc_channel.dart';
-import 'diagnostics/connection_test.dart';
 
 /// AutoSubHub stages 2–4, addressed to a specific outbound tag. These calls
 /// never change the active selector. The caller must start the pipeline from
