@@ -72,7 +72,7 @@ class AutoHubCandidateRuntime {
       throw StateError('Select a VPN group before Stage 6.');
     }
     final originalNode = home.state.activeInGroup;
-    final sessionId = 'autohub-tun-' + DateTime.now().microsecondsSinceEpoch.toString();
+    final sessionId = 'autohub-tun-${DateTime.now().microsecondsSinceEpoch}';
     await _session.install(sessionId: sessionId, config: built.configJson,
         liveMarker: built.configMarker);
     _home = home;
