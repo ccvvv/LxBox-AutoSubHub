@@ -8737,5 +8737,11 @@
   },
   "AutoHub Probe": {
     "value": "Проверка AutoHub"
+  },
+  "%d/%d · %s · %s": {
+    "value": "%d/%d · %s · %s"
+  },
+  "%s · %s": {
+    "value": "%s · %s"
   }
 }
