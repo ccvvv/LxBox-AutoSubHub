@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../controllers/home_controller.dart';
+import '../../controllers/subscription_controller.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../speed_test_screen.dart';
 import 'network_quality_tab.dart';
@@ -20,10 +21,12 @@ class DiagnosticsScreen extends StatelessWidget {
   const DiagnosticsScreen({
     super.key,
     required this.homeController,
+    required this.subscriptionController,
     this.initialTab = DiagnosticsTab.urlCheck,
   });
 
   final HomeController homeController;
+  final SubscriptionController subscriptionController;
   final DiagnosticsTab initialTab;
 
   @override
@@ -79,7 +82,10 @@ class DiagnosticsScreen extends StatelessWidget {
             SpeedTestScreen(homeController: homeController, embedded: true),
             const PathMtuTab(),
             AutoHubTunProbeTab(homeController: homeController),
-            AutoHubPipelineTab(homeController: homeController),
+            AutoHubPipelineTab(
+              homeController: homeController,
+              subscriptionController: subscriptionController,
+            ),
           ],
         ),
       ),
