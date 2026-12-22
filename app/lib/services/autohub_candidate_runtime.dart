@@ -83,10 +83,9 @@ class AutoHubCandidateRuntime {
   }
 
   Future<void> restore() async {
-    if (!_session.hasSession) {
-      return;
+    if (_session.hasSession) {
+      await _session.restore();
     }
-    await _session.restore();
     final home = _home;
     final group = _originalGroup;
     final node = _originalNode;
