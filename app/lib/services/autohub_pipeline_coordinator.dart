@@ -58,7 +58,7 @@ class AutoHubPipelineCoordinator {
     required List<String> nodeTags,
     required int probeRunId,
     required String configJson,
-    void Function(String tag, String stage, int index, int total)? onProgress,
+    void Function(String tag, String stage, int index, int total, int batchIndex, int batchCount)? onProgress,
     void Function(int batchIndex, int batchTotal)? onBatchProgress,
     void Function(Map<String, dynamic> result)? onNodeCompleted,
   }) async {
@@ -100,9 +100,11 @@ class AutoHubPipelineCoordinator {
       // may contain any positive number of nodes below 1000.
       const batchSize = 1000;
       final batchTotal = (nodes.length + batchSize - 1) ~/ batchSize;
+      final batchCount = (nodes.length + batchSize - 1) ~/ batchSize;
       for (var batchOffset = 0;
           batchOffset < nodes.length;
           batchOffset += batchSize) {
+        final batchIndex = batchOffset ~/ batchSize + 1;
         final batchEnd =
             (batchOffset + batchSize).clamp(0, nodes.length).toInt();
         final batchNodes = nodes.sublist(batchOffset, batchEnd);
@@ -115,6 +117,8 @@ class AutoHubPipelineCoordinator {
           eligible: batchNodes,
           concurrency: _tcpConcurrency,
           onProgress: onProgress,
+          batchIndex: batchIndex,
+          batchCount: batchCount,
           test: (node) async {
             final result = await _tcp.test(
               node.tag,
@@ -248,7 +252,9 @@ class AutoHubPipelineCoordinator {
     required String stage,
     required List<_AutoHubNodeRun> eligible,
     required int concurrency,
-    required void Function(String, String, int, int)? onProgress,
+    required void Function(String, String, int, int, int, int)? onProgress,
+    required int batchIndex,
+    required int batchCount,
     required Future<void> Function(_AutoHubNodeRun node) test,
   }) async {
     // Empty stages are valid: if the previous gate passed no nodes, skip this
@@ -269,7 +275,7 @@ class AutoHubPipelineCoordinator {
           () async {
             final node = batch[i];
             node.stage = stage;
-            onProgress?.call(node.tag, stage, offset + i + 1, eligible.length);
+            onProgress?.call(node.tag, stage, offset + i + 1, eligible.length, batchIndex, batchCount);
             try {
               await test(node);
             } catch (error) {
