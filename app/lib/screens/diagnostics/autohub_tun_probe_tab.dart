@@ -4,8 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../controllers/home_controller.dart';
-import '../../services/l10n/locale_controller.dart';
-
 /// AutoSubHub proof of concept: test up to two Shadowsocks outbounds through
 /// the already-running Android VPN/TUN. No explicit HTTP proxy is configured.
 class AutoHubTunProbeTab extends StatefulWidget {
@@ -84,7 +82,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
         if (bytes >= _maxBytes) break;
       }
       stopwatch.stop();
-      final elapsed = stopwatch.elapsedMilliseconds.clamp(1, 1 << 31);
+      final elapsed = stopwatch.elapsedMilliseconds.clamp(1, 1 << 31).toInt();
       final speed = (bytes * 1000) ~/ elapsed;
       return _TunProbeResult(
         tag: tag,
