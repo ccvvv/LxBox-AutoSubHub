@@ -396,6 +396,7 @@ class _AutoHubNodeRun {
         'tag': tag,
         'stage': stage,
         'tcp_status': tcpStatus,
+        'tcp_passed': tcpPassed,
         'proxy_passed': proxyPassed,
         'applications_passed': appPassed,
         'streaming_passed': streamPassed,
