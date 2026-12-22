@@ -139,6 +139,7 @@ class AutoHubCandidateRuntime {
         sessionId: sessionId,
         config: built.configJson,
         liveMarker: built.configMarker,
+        tunnelWasUp: true,
       );
 
       _home = home;
