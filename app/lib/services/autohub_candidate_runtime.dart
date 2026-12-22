@@ -1,4 +1,5 @@
 import '../controllers/home_controller.dart';
+import '../vpn/cc_channel.dart';
 import '../controllers/subscription_controller.dart';
 import 'autohub_candidate_config_builder.dart';
 import 'autohub_temporary_config_session.dart';
@@ -15,8 +16,79 @@ class AutoHubCandidateRuntime {
   HomeController? _home;
   String? _originalGroup;
   String? _originalNode;
+  AutoHubCandidateConfig? _built;
+  int? _probeRunId;
+  final CcChannel _probeChannel = CcChannel.instance;
 
   bool get hasActiveSession => _session.hasSession || _home != null;
+
+  /// Build candidates and start the isolated libbox probe core. No VPN
+  /// selector is read or modified and no TUN is created by this path.
+  Future<({List<String> tags, int runId, String configJson})> startProbe({
+    required SubscriptionController subscriptions,
+    required List<String> sourceIds,
+  }) async {
+    if (_probeRunId != null || _session.hasSession) {
+      throw StateError('An AutoHub diagnostic session is already active.');
+    }
+    final built = await AutoHubCandidateConfigBuilder(
+      subscriptions: subscriptions,
+    ).build(sourceIds: sourceIds);
+    final started = await _probeChannel.probeStart(built.configJson);
+    if (!started.ok || started.runId <= 0) {
+      throw StateError(started.error.isEmpty
+          ? 'Independent sing-box probe core did not start.'
+          : started.error);
+    }
+    _built = built;
+    _probeRunId = started.runId;
+    return (tags: built.candidateTags, runId: started.runId,
+        configJson: built.configJson);
+  }
+
+  Future<void> stopProbe() async {
+    final runId = _probeRunId;
+    if (runId == null) return;
+    try {
+      await _probeChannel.probeStop(runId);
+    } finally {
+      _probeRunId = null;
+    }
+  }
+
+  /// After stages 1–5 have stopped the isolated core, temporarily install the
+  /// candidate config into the real VPN core for Stage 6 TUN measurements.
+  Future<List<String>> activateForTun({required HomeController home}) async {
+    final built = _built;
+    if (built == null || _probeRunId != null) {
+      throw StateError('Complete and stop the independent probe before Stage 6.');
+    }
+    if (!home.state.tunnelUp) {
+      throw StateError('Connect LXBox VPN before the real TUN stage.');
+    }
+    final group = home.state.selectedGroup;
+    if (group == null || group.isEmpty) {
+      throw StateError('Select a VPN group before Stage 6.');
+    }
+    _home = home;
+    _originalGroup = group;
+    _originalNode = home.state.activeInGroup;
+    final sessionId = 'autohub-tun-\u0024{DateTime.now().microsecondsSinceEpoch}';
+    await _session.install(sessionId: sessionId, config: built.configJson,
+        liveMarker: built.configMarker);
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    while (DateTime.now().isBefore(deadline) &&
+        !built.candidateTags.any(home.state.nodes.contains)) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    final liveTags = home.state.nodes.toSet();
+    final selectable = built.candidateTags.where(liveTags.contains).toList();
+    if (selectable.isEmpty) {
+      await restore();
+      throw StateError('Candidate nodes are not available in the active VPN group.');
+    }
+    return selectable;
+  }
 
   Future<List<String>> install({
     required HomeController home,
