@@ -74,7 +74,7 @@ class AutoHubCandidateRuntime {
     _home = home;
     _originalGroup = group;
     _originalNode = home.state.activeInGroup;
-    final sessionId = 'autohub-tun-\u0024{DateTime.now().microsecondsSinceEpoch}';
+    final sessionId = 'autohub-tun-' + DateTime.now().microsecondsSinceEpoch.toString();
     await _session.install(sessionId: sessionId, config: built.configJson,
         liveMarker: built.configMarker);
     final deadline = DateTime.now().add(const Duration(seconds: 20));
