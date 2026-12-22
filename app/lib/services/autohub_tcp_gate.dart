@@ -1,4 +1,3 @@
-import '../vpn/cc_channel.dart';
 import 'autohub_tcp_preflight.dart';
 
 /// Resolves a running outbound's effective endpoint and applies the same
@@ -27,13 +26,8 @@ class AutoHubTcpGateResult {
 }
 
 class AutoHubTcpGate {
-  AutoHubTcpGate({
-    CcChannel? channel,
-    AutoHubTcpPreflight? preflight,
-  })  : _channel = channel ?? CcChannel.instance,
-        _preflight = preflight ?? const AutoHubTcpPreflight();
-
-  final CcChannel _channel;
+  AutoHubTcpGate({AutoHubTcpPreflight? preflight})
+      : _preflight = preflight ?? const AutoHubTcpPreflight();
   final AutoHubTcpPreflight _preflight;
 
   static const Set<String> _udpOnlyTypes = {
@@ -45,7 +39,7 @@ class AutoHubTcpGate {
     'snell-udp',
   };
 
-  Future<AutoHubTcpGateResult> test(String tag, {Map<String, dynamic>? candidateOutbound}) async {
+  Future<AutoHubTcpGateResult> test(String tag, {required Map<String, dynamic>? candidateOutbound}) async {
     if (tag.trim().isEmpty) {
       return const AutoHubTcpGateResult(
         status: 'invalid_tag',
@@ -53,17 +47,14 @@ class AutoHubTcpGate {
       );
     }
 
-    final config = candidateOutbound == null
-        ? await _channel.getOutboundConfig(tag)
-        : null;
-    if (candidateOutbound == null && config == null) {
+    if (candidateOutbound == null) {
       return const AutoHubTcpGateResult(
         status: 'config_unavailable',
         error: 'Cannot read the running outbound effective config',
       );
     }
 
-    final effective = candidateOutbound ?? config!.effective;
+    final effective = candidateOutbound;
     final type = (effective['type'] ?? '').toString().toLowerCase();
     if (type.isEmpty) {
       return const AutoHubTcpGateResult(
@@ -74,9 +65,7 @@ class AutoHubTcpGate {
 
     // A chain hop must not be tested as though its peer endpoint were direct.
     final chained = (effective['detour']?.toString().trim().isNotEmpty ?? false) ||
-        (config?.changes ?? const []).any((change) =>
-            change.by.type == CcConfigChangeBy.typeChain ||
-            change.by.type == CcConfigChangeBy.typeChainRewrite);
+        false;
     if (chained || type == 'chain-hop') {
       return const AutoHubTcpGateResult(
         status: 'not_applicable',
