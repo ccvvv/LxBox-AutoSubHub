@@ -1,11 +1,9 @@
 import '../../widgets/safe_bottom.dart';
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/material.dart';
-
 
 import '../../controllers/home_controller.dart';
 import '../../services/autohub_probe_handoff.dart';
@@ -13,8 +11,7 @@ import '../../services/autohub_candidate_runtime.dart';
 import '../../services/autohub_tun_stage_runner.dart';
 import '../../services/l10n/locale_controller.dart';
 
-/// Final AutoSubHub stage: test only the candidates handed off by stages 1–5
-/// through the already-running Android VPN/TUN. No explicit proxy is used.
+/// Stage 6 diagnostics view using the same isolated worker-proxy runner as the pipeline.
 class AutoHubTunProbeTab extends StatefulWidget {
   const AutoHubTunProbeTab({super.key, required this.homeController});
 
@@ -52,8 +49,6 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   int _total = 0;
   String _status = getLocalText.s("Waiting for stages 1–5.");
   final List<_TunProbeResult> _results = [];
-
-  HomeController get _home => widget.homeController;
 
   @override
   void initState() {
