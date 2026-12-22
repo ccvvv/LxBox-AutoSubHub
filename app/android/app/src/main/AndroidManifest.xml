@@ -83,6 +83,7 @@
          ошибка сборки: проверка собранного манифеста в app/build.gradle.kts.
          Процесса без имени не остаётся. -->
     <application
+        android:allowBackup="false"
         android:label="@string/app_name"
         android:name=".vpn.BoxApplication"
         android:icon="@mipmap/ic_launcher"

@@ -7,6 +7,7 @@ import 'autohub_outbound_gate_tester.dart';
 import 'autohub_probe_handoff.dart';
 import 'autohub_proxy_download_tester.dart';
 import 'autohub_tcp_gate.dart';
+import 'autohub_stage_result_merge.dart';
 
 /// Batch-gated local-only AutoSubHub stages 1–6.
 ///
@@ -43,6 +44,22 @@ class AutoHubPipelineCoordinator {
     } catch (_) {
       return [];
     }
+  }
+
+
+  /// Persist one complete per-candidate record after Stage 6 has finished.
+  /// Stage 6 failures and nodes skipped by earlier gates remain explicit.
+  Future<List<Map<String, dynamic>>> mergeAndSaveStage6Results({
+    required List<Map<String, dynamic>> preTunResults,
+    required List<Map<String, dynamic>> stage6Results,
+  }) async {
+    final merged = mergeAutoHubStage6Results(
+      preTunResults: preTunResults,
+      stage6Results: stage6Results,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode(merged));
+    return merged;
   }
 
   Future<void> _save(List<_AutoHubNodeRun> nodes) async {
@@ -379,6 +396,7 @@ class _AutoHubNodeRun {
         'tag': tag,
         'stage': stage,
         'tcp_status': tcpStatus,
+        'tcp_passed': tcpPassed,
         'proxy_passed': proxyPassed,
         'applications_passed': appPassed,
         'streaming_passed': streamPassed,

@@ -6,6 +6,11 @@ import '../../controllers/subscription_controller.dart';
 import '../../services/autohub_pipeline_coordinator.dart';
 import '../../services/autohub_subscription_source_repository.dart';
 import '../../services/autohub_candidate_runtime.dart';
+import '../../services/autohub_canonical_candidate_repository.dart';
+import '../../services/autohub_receipt_builder.dart';
+import '../../services/autohub_receipt_repository.dart';
+import '../../services/autohub_receipt_uploader.dart';
+import '../../services/autohub_receipt_consumer_checker.dart';
 import '../../services/autohub_probe_handoff.dart';
 import '../../services/autohub_tun_stage_runner.dart';
 import '../../services/l10n/locale_controller.dart';
@@ -33,7 +38,14 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   List<Map<String, dynamic>> _tunResults = [];
   final Map<String, Map<String, int>> _stageStats = {};
   final AutoHubTunStageRunner _tunRunner = AutoHubTunStageRunner();
+  final AutoHubPhoneReceiptBuilder _receiptBuilder = AutoHubPhoneReceiptBuilder();
+  final AutoHubReceiptRepository _receiptRepository = AutoHubReceiptRepository();
+  AutoHubSavedReceipt? _savedReceipt;
+  bool _uploadingReceipt = false;
+  bool _checkingConsumption = false;
   bool _running = false;
+  bool _canonicalFeedLoading = false;
+  AutoHubCanonicalCandidateSnapshot? _lastCanonicalSnapshot;
   String _status = getLocalText.s("Ready");
   String _activeTag = '';
   String _activeStage = '';
@@ -100,10 +112,182 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
   Future<void> _load() async {
     final saved = await _coordinator.loadSavedResults();
-    if (mounted) setState(() => _results = saved);
+    final receipt = await _receiptRepository.loadLatest();
+    if (mounted) {
+      setState(() {
+        _results = saved;
+        _savedReceipt = receipt;
+      });
+    }
   }
 
-  Future<void> _run() async {
+  Future<void> _checkReceiptConsumption() async {
+    if (_checkingConsumption) return;
+    final receipt = _savedReceipt ?? await _receiptRepository.loadLatest();
+    if (receipt == null || receipt.uploadStatus != 'uploaded') return;
+    setState(() {
+      _checkingConsumption = true;
+      _status = getLocalText.s("Checking backend receipt consumption…");
+    });
+    try {
+      final result = await AutoHubReceiptConsumerChecker().check(receipt);
+      if (result.consumed) {
+        await _receiptRepository.markConsumed(
+          receipt.id,
+          processedAt: result.processedAt ??
+              DateTime.now().toUtc().toIso8601String(),
+        );
+      }
+      final refreshed = await _receiptRepository.loadLatest();
+      if (mounted) {
+        setState(() {
+          _savedReceipt = refreshed;
+          _status = result.consumed
+              ? getLocalText.s(
+                  "Backend consumed this receipt. Workflow run: %s",
+                  result.workflowRunId ?? "—",
+                )
+              : getLocalText.s(
+                  "The upload is verified, but the backend has not confirmed consumption yet.",
+                );
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _status = getLocalText.s(
+          "Could not check backend consumption: %s",
+          error,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _checkingConsumption = false);
+    }
+  }
+
+  Future<void> _uploadReceipt() async {
+    if (_uploadingReceipt) return;
+    final receipt = _savedReceipt ?? await _receiptRepository.loadLatest();
+    if (receipt == null) {
+      setState(() => _status = getLocalText.s("No local receipt is available to upload."));
+      return;
+    }
+    setState(() {
+      _uploadingReceipt = true;
+      _status = getLocalText.s("Uploading receipt bundle to AutoSubHub…");
+    });
+    try {
+      final token = await AutoHubGitHubTokenStore().read();
+      if (token == null || token.isEmpty) {
+        throw StateError('Configure a GitHub token in Settings → AutoSubHub first.');
+      }
+      final result = await AutoHubReceiptUploader().upload(
+        token: token,
+        receipt: receipt,
+      );
+      await _receiptRepository.markUploaded(
+        receipt.id,
+        remoteCommitSha: result.remoteCommitSha,
+      );
+      final refreshed = await _receiptRepository.loadLatest();
+      if (mounted) {
+        setState(() {
+          _savedReceipt = refreshed;
+          _status = getLocalText.s(
+            "Upload verified: %d files read back from GitHub commit %s. Waiting for backend consumption.",
+            result.verifiedFiles,
+            result.remoteCommitSha.substring(0, 12),
+          );
+        });
+      }
+    } catch (error) {
+      await _receiptRepository.markUploadFailed(receipt.id, error.toString());
+      final refreshed = await _receiptRepository.loadLatest();
+      if (mounted) {
+        setState(() {
+          _savedReceipt = refreshed;
+          _status = getLocalText.s(
+            "Upload failed; the complete local receipt is retained for retry: %s",
+            error,
+          );
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingReceipt = false);
+    }
+  }
+
+  Future<void> _generateReceipt() async {
+    if (_running) return;
+    final snapshot = _lastCanonicalSnapshot;
+    final config = AutoHubCandidateRuntime.instance.builtConfig;
+    if (snapshot == null ||
+        config == null ||
+        !config.isCanonicalAutoHubRun ||
+        _results.isEmpty) {
+      setState(() => _status = getLocalText.s(
+        "A completed official AutoSubHub six-stage run is required before generating a receipt.",
+      ));
+      return;
+    }
+    try {
+      final bundle = _receiptBuilder.build(
+        snapshot: snapshot,
+        candidateConfig: config,
+        stageResults: _results,
+      );
+      final saved = await _receiptRepository.savePending(bundle);
+      if (mounted) {
+        setState(() {
+          _savedReceipt = saved;
+          _status = getLocalText.s(
+            "Receipt saved locally: %d candidates · %d passed · %d failed · %d unsupported. Upload is still pending.",
+            bundle.candidateCount,
+            bundle.passedCount,
+            bundle.failedCount,
+            bundle.unsupportedCount,
+          );
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _status = getLocalText.s("Receipt generation failed: %s", error));
+      }
+    }
+  }
+
+  Future<void> _runOfficial() async {
+    if (_running || _canonicalFeedLoading) return;
+    setState(() {
+      _canonicalFeedLoading = true;
+      _status = getLocalText.s("Fetching and verifying the official AutoSubHub candidate snapshot…");
+    });
+    try {
+      final snapshot = await AutoHubCanonicalCandidateRepository().fetchLatest();
+      if (!mounted) return;
+      setState(() {
+        _canonicalFeedLoading = false;
+        _status = getLocalText.s(
+          "Verified official snapshot: %d candidates · %d LxBox-compatible · %d unsupported.",
+          snapshot.candidateNodeCount,
+          snapshot.exportedNodeCount,
+          snapshot.unsupportedNodeCount,
+        );
+      });
+      await _run(canonicalSnapshot: snapshot);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _canonicalFeedLoading = false;
+          _lastCanonicalSnapshot = null;
+          _status = getLocalText.s("Official candidate fetch failed: %s", error);
+        });
+      }
+    }
+  }
+
+  Future<void> _run({
+    AutoHubCanonicalCandidateSnapshot? canonicalSnapshot,
+  }) async {
     final initialState = widget.homeController.state;
     // Stages 1–6 all use the same isolated probe core. Stage 6 assigns each
     // worker a private selector and loopback proxy inbound; it never switches
@@ -121,14 +305,18 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       _total = 0;
       _activeTag = '';
       _activeStage = 'tcp';
+      _lastCanonicalSnapshot = canonicalSnapshot;
     });
     try {
-      if (_selectedSourceIds.isEmpty) {
+      if (canonicalSnapshot == null && _selectedSourceIds.isEmpty) {
         throw StateError('Add and select at least one external subscription source.');
       }
       final probe = await AutoHubCandidateRuntime.instance.startProbe(
         subscriptions: widget.subscriptionController,
-        sourceIds: _selectedSourceIds.toList(growable: false),
+        sourceIds: canonicalSnapshot == null
+            ? _selectedSourceIds.toList(growable: false)
+            : const <String>[],
+        canonicalSnapshot: canonicalSnapshot,
       );
       final results = await _coordinator.run(
         group: group,
@@ -255,11 +443,15 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         },
       );
       await AutoHubCandidateRuntime.instance.stopProbe();
+      final mergedResults = await _coordinator.mergeAndSaveStage6Results(
+        preTunResults: results,
+        stage6Results: _tunResults,
+      );
       if (mounted) {
         final preTunPassed = results.where((result) => result['passed_pre_tun'] == true).length;
         final tunPassed = _tunResults.where((result) => result['passed_tun'] == true).length;
         setState(() {
-          _results = results;
+          _results = mergedResults;
           _status = getLocalText.s(
             "All 1000-node groups completed. Pre-TUN passed: %d / %d · Stage 6 passed: %d / %d.",
             preTunPassed,
@@ -345,6 +537,68 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
         Text(getLocalText.s("Group: %s", state.selectedGroup ?? "—")),
         Text(getLocalText.s("Current group nodes: %d (independent candidates are loaded from selected sources)", state.nodes.length)),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _running || _canonicalFeedLoading ? null : _runOfficial,
+          icon: const Icon(Icons.verified_outlined),
+          label: Text(_canonicalFeedLoading
+              ? getLocalText.s("Verifying official candidate feed…")
+              : getLocalText.s("Test official AutoSubHub candidate pool")),
+        ),
+        if (_lastCanonicalSnapshot != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(getLocalText.s(
+              "Verified snapshot %s · %d candidates · %d exported · %d unsupported. Only this official run can generate an AutoSubHub receipt.",
+              _lastCanonicalSnapshot!.candidateCommit.substring(0, 12),
+              _lastCanonicalSnapshot!.candidateNodeCount,
+              _lastCanonicalSnapshot!.exportedNodeCount,
+              _lastCanonicalSnapshot!.unsupportedNodeCount,
+            )),
+          ),
+        if (_lastCanonicalSnapshot != null && !_running && _results.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: FilledButton.icon(
+              onPressed: _generateReceipt,
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(getLocalText.s("Generate local AutoSubHub receipt")),
+            ),
+          ),
+        if (_savedReceipt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(getLocalText.s(
+              "Local receipt: %s · upload: %s · backend consumption: %s",
+              _savedReceipt!.state['candidate_commit']?.toString().substring(0, 12) ?? "—",
+              _savedReceipt!.uploadStatus,
+              _savedReceipt!.consumerStatus,
+            )),
+          ),
+        if (_savedReceipt != null && _savedReceipt!.uploadStatus != 'uploaded')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton.icon(
+              onPressed: _running || _uploadingReceipt ? null : _uploadReceipt,
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: Text(_uploadingReceipt
+                  ? getLocalText.s("Uploading receipt…")
+                  : getLocalText.s("Upload saved receipt")),
+            ),
+          ),
+        if (_savedReceipt != null &&
+            _savedReceipt!.uploadStatus == 'uploaded' &&
+            _savedReceipt!.consumerStatus != 'consumed')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton.icon(
+              onPressed: _checkingConsumption ? null : _checkReceiptConsumption,
+              icon: const Icon(Icons.sync),
+              label: Text(_checkingConsumption
+                  ? getLocalText.s("Checking backend…")
+                  : getLocalText.s("Check backend consumption")),
+            ),
+          ),
         const SizedBox(height: 16),
         Text(getLocalText.s("External test sources"),
             style: Theme.of(context).textTheme.titleSmall),

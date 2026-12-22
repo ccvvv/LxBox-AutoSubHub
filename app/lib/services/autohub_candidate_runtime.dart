@@ -2,6 +2,7 @@ import '../controllers/home_controller.dart';
 import '../vpn/cc_channel.dart';
 import '../controllers/subscription_controller.dart';
 import 'autohub_candidate_config_builder.dart';
+import 'autohub_canonical_candidate_repository.dart';
 import 'autohub_probe_handoff.dart';
 import 'autohub_temporary_config_session.dart';
 
@@ -25,6 +26,7 @@ class AutoHubCandidateRuntime {
 
   bool get hasActiveSession => _session.hasSession || _home != null;
   bool get hasActiveProbe => _probeRunId != null;
+  AutoHubCandidateConfig? get builtConfig => _built;
   int? get activeProbeRunId => _probeRunId;
   List<int> get stage6WorkerPorts => _built?.workerPorts ?? const [];
   List<String> get stage6WorkerSelectorTags =>
@@ -50,13 +52,14 @@ class AutoHubCandidateRuntime {
   Future<({List<String> tags, int runId, String configJson, List<int> workerPorts, List<String> workerSelectorTags})> startProbe({
     required SubscriptionController subscriptions,
     required List<String> sourceIds,
+    AutoHubCanonicalCandidateSnapshot? canonicalSnapshot,
   }) async {
     if (_probeRunId != null || _session.hasSession) {
       throw StateError('An AutoHub diagnostic session is already active.');
     }
     final built = await AutoHubCandidateConfigBuilder(
       subscriptions: subscriptions,
-    ).build(sourceIds: sourceIds);
+    ).build(sourceIds: sourceIds, canonicalSnapshot: canonicalSnapshot);
     final started = await _probeChannel.probeStart(built.probeConfigJson);
     if (!started.ok || started.runId <= 0) {
       throw StateError(started.error.isEmpty

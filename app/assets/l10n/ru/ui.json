@@ -8770,5 +8770,128 @@
   },
   "Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and proxy route until its current download finishes.": {
     "value": "Этап 6 использует только завершённую передачу результатов этапов 1–5. У каждого рабочего процесса свой селектор и маршрут прокси, которые не меняются до завершения текущей загрузки."
+  },
+  "Fetching and verifying the official AutoSubHub candidate snapshot…": {
+    "value": "Получение и проверка официального снимка кандидатов AutoSubHub…"
+  },
+  "Verified official snapshot: %d candidates · %d LxBox-compatible · %d unsupported.": {
+    "value": "Официальный снимок проверен: кандидатов — %d · совместимых с LxBox — %d · неподдерживаемых — %d."
+  },
+  "Official candidate fetch failed: %s": {
+    "value": "Не удалось получить официальные кандидаты: %s"
+  },
+  "Test official AutoSubHub candidate pool": {
+    "value": "Проверить официальный пул кандидатов AutoSubHub"
+  },
+  "Verifying official candidate feed…": {
+    "value": "Проверка официального источника кандидатов…"
+  },
+  "Verified snapshot %s · %d candidates · %d exported · %d unsupported. Only this official run can generate an AutoSubHub receipt.": {
+    "value": "Проверен снимок %s · кандидатов — %d · экспортировано — %d · не поддерживается — %d. Квитанцию AutoSubHub можно создать только для этого официального запуска."
+  },
+  "Generate local AutoSubHub receipt": {
+    "value": "Создать локальную квитанцию AutoSubHub"
+  },
+  "Local receipt: %s · upload: %s · backend consumption: %s": {
+    "value": "Локальная квитанция: %s · загрузка: %s · обработка сервером: %s"
+  },
+  "No local receipt is available to upload.": {
+    "value": "Нет локальной квитанции для загрузки."
+  },
+  "Uploading receipt bundle to AutoSubHub…": {
+    "value": "Загрузка пакета квитанции в AutoSubHub…"
+  },
+  "Upload verified: %d files read back from GitHub commit %s. Waiting for backend consumption.": {
+    "value": "Загрузка проверена: из коммита GitHub %s прочитано и сверено файлов: %d. Ожидание обработки сервером."
+  },
+  "Upload failed; the complete local receipt is retained for retry: %s": {
+    "value": "Загрузка не удалась; полная локальная квитанция сохранена для повтора: %s"
+  },
+  "Checking backend receipt consumption…": {
+    "value": "Проверка обработки квитанции сервером…"
+  },
+  "Backend consumed this receipt. Workflow run: %s": {
+    "value": "Сервер обработал эту квитанцию. Запуск workflow: %s"
+  },
+  "The upload is verified, but the backend has not confirmed consumption yet.": {
+    "value": "Загрузка проверена, но сервер ещё не подтвердил обработку."
+  },
+  "Could not check backend consumption: %s": {
+    "value": "Не удалось проверить обработку сервером: %s"
+  },
+  "A completed official AutoSubHub six-stage run is required before generating a receipt.": {
+    "value": "Для создания квитанции необходимо завершить официальный шестиступенчатый тест AutoSubHub."
+  },
+  "Receipt saved locally: %d candidates · %d passed · %d failed · %d unsupported. Upload is still pending.": {
+    "value": "Квитанция сохранена локально: кандидатов — %d · успешно — %d · неудачно — %d · не поддерживается — %d. Ожидает загрузки."
+  },
+  "Receipt generation failed: %s": {
+    "value": "Не удалось создать квитанцию: %s"
+  },
+  "Upload saved receipt": {
+    "value": "Загрузить сохранённую квитанцию"
+  },
+  "Uploading receipt…": {
+    "value": "Загрузка квитанции…"
+  },
+  "Check backend consumption": {
+    "value": "Проверить обработку сервером"
+  },
+  "Checking backend…": {
+    "value": "Проверка сервера…"
+  },
+  "AutoSubHub phone receipt": {
+    "value": "Квитанция AutoSubHub с телефона"
+  },
+  "A fine-grained GitHub token is used only when you manually upload a generated phone receipt. Grant access to the ccvvv/AutoSubHub repository with Contents: Read and write. No SSH key is needed.": {
+    "value": "Токен GitHub с точечными разрешениями используется только при ручной загрузке созданной квитанции. Предоставьте репозиторию ccvvv/AutoSubHub разрешение Contents: Read and write. SSH-ключ не требуется."
+  },
+  "GitHub fine-grained token": {
+    "value": "Точечный токен GitHub"
+  },
+  "Save token securely": {
+    "value": "Безопасно сохранить токен"
+  },
+  "A GitHub token is stored securely on this device.": {
+    "value": "Токен GitHub безопасно сохранён на этом устройстве."
+  },
+  "No GitHub token is configured.": {
+    "value": "Токен GitHub не настроен."
+  },
+  "Saving token securely…": {
+    "value": "Безопасное сохранение токена…"
+  },
+  "Token saved in secure storage.": {
+    "value": "Токен сохранён в защищённом хранилище."
+  },
+  "Removing stored token…": {
+    "value": "Удаление сохранённого токена…"
+  },
+  "Stored GitHub token removed from this device.": {
+    "value": "Сохранённый токен GitHub удалён с этого устройства."
+  },
+  "Secure storage error: %s": {
+    "value": "Ошибка защищённого хранилища: %s"
+  },
+  "Token was not saved: %s": {
+    "value": "Токен не сохранён: %s"
+  },
+  "Could not remove token: %s": {
+    "value": "Не удалось удалить токен: %s"
+  },
+  "Storage: encrypted secure storage backed by Android Keystore. The token is not written to ordinary app preferences, receipt files, source code, or logs.": {
+    "value": "Хранение: зашифрованное защищённое хранилище на базе Android Keystore. Токен не записывается в обычные настройки приложения, файлы квитанций, исходный код или журналы."
+  },
+  "Remote upload uses one GitHub commit containing receipts/latest.json, receipts/candidate.yaml, and receipts/manifest.json. The app reads all three files back before marking the upload as successful.": {
+    "value": "Удалённая загрузка создаёт один коммит GitHub с файлами receipts/latest.json, receipts/candidate.yaml и receipts/manifest.json. Приложение перечитывает и сверяет все три файла, прежде чем отметить загрузку успешной."
+  },
+  "AutoSubHub": {
+    "value": "AutoSubHub"
+  },
+  "Remove stored token": {
+    "value": "Удалить сохранённый токен"
+  },
+  "github_pat_…": {
+    "value": "github_pat_…"
   }
 }

@@ -1,10 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import '../controllers/subscription_controller.dart';
 import '../models/server_list.dart';
 import '../models/tls_policy.dart';
 import 'autohub_subscription_source_repository.dart';
+import 'autohub_canonical_candidate_repository.dart';
+import 'subscription/sources.dart' show FetchResult, parseFetched;
 
 /// Builds a diagnostic-only sing-box config from selected external sources.
 ///
@@ -26,11 +30,12 @@ class AutoHubCandidateConfigBuilder {
 
   Future<AutoHubCandidateConfig> build({
     required List<String> sourceIds,
+    AutoHubCanonicalCandidateSnapshot? canonicalSnapshot,
     bool refresh = true,
   }) async {
     final selected = sourceIds.map((id) => id.trim()).where((id) => id.isNotEmpty).toSet();
-    if (selected.isEmpty) {
-      throw ArgumentError('Select at least one external subscription source.');
+    if (selected.isEmpty && canonicalSnapshot == null) {
+      throw ArgumentError('Select an external source or load the official candidate pool.');
     }
     if (_subscriptions.stale) {
       throw StateError('The subscription workspace changed; reopen Diagnostics.');
@@ -46,6 +51,44 @@ class AutoHubCandidateConfigBuilder {
     final candidateLists = <ServerList>[];
     final sourceNodeCounts = <String, int>{};
     final prefixes = <String>[];
+    const canonicalPrefix = 'ah_official_';
+    final canonicalNodeIdsByEmittedTag = <String, String>{};
+    final canonicalUnmappedNodeIds = <String, String>{};
+
+    if (canonicalSnapshot != null) {
+      final feedText = utf8.decode(canonicalSnapshot.lxboxFeedBytes);
+      final parsed = parseFetched(FetchResult(feedText));
+      final canonicalNodes = parsed.nodes
+          .where((node) => !node.isGroup && !node.isAddressless)
+          .toList(growable: false);
+      final parsedOutboundHashes = <String>{};
+      for (final node in canonicalNodes) {
+        final outboundHash = _outboundSha256(node.rawSource);
+        if (!parsedOutboundHashes.add(outboundHash) ||
+            !canonicalSnapshot.nodeIdsByOutboundSha256
+                .containsKey(outboundHash)) {
+          throw StateError(
+            'The official LxBox feed contains a duplicate or unmapped outbound payload.',
+          );
+        }
+      }
+      prefixes.add(canonicalPrefix);
+      sourceNodeCounts['autohub-official-candidate'] =
+          canonicalSnapshot.candidateNodeCount;
+      candidateLists.add(
+        UserServer(
+          id: 'autohub_official_candidate',
+          name: 'AutoSubHub official candidate pool',
+          enabled: true,
+          tagPrefix: canonicalPrefix,
+          detourPolicy: DetourPolicy.defaults,
+          tls: TlsPolicy.none,
+          rawBody: feedText,
+          nodes: canonicalNodes,
+        ),
+      );
+      canonicalUnmappedNodeIds.addAll(canonicalSnapshot.unsupportedNodeIds);
+    }
 
     for (final sourceId in selected) {
       final source = byId[sourceId]!;
@@ -83,6 +126,40 @@ class AutoHubCandidateConfigBuilder {
     }
 
     final built = await _subscriptions.buildProbeConfig(candidateLists: candidateLists);
+    if (canonicalSnapshot != null) {
+      final seenCanonicalOutboundHashes = <String>{};
+      for (final entry in built.nodeByEmittedTag.entries) {
+        if (!entry.key.startsWith(canonicalPrefix)) continue;
+        final outboundHash = _outboundSha256(entry.value.rawSource);
+        final nodeId =
+            canonicalSnapshot.nodeIdsByOutboundSha256[outboundHash];
+        if (nodeId == null ||
+            !seenCanonicalOutboundHashes.add(outboundHash) ||
+            canonicalNodeIdsByEmittedTag.containsKey(entry.key)) {
+          throw StateError(
+            'The official candidate outbound-content identity mapping is missing or ambiguous.',
+          );
+        }
+        canonicalNodeIdsByEmittedTag[entry.key] = nodeId;
+      }
+      for (final entry in canonicalSnapshot.nodeIdsByOutboundSha256.entries) {
+        if (!seenCanonicalOutboundHashes.contains(entry.key)) {
+          canonicalUnmappedNodeIds[entry.value] =
+              'verified_outbound_not_emitted_by_lxbox_builder';
+        }
+      }
+      final mappedIds = canonicalNodeIdsByEmittedTag.values.toSet();
+      final unmappedExportedIds = canonicalSnapshot.nodeIdsByOutboundSha256.values
+          .where((id) => !mappedIds.contains(id))
+          .toSet();
+      if (mappedIds.length + unmappedExportedIds.length !=
+          canonicalSnapshot.exportedNodeCount ||
+          canonicalUnmappedNodeIds.length !=
+              canonicalSnapshot.unsupportedNodeCount +
+                  unmappedExportedIds.length) {
+        throw StateError('Official candidate identity coverage is inconsistent.');
+      }
+    }
     final candidateTags = built.nodeByEmittedTag.keys
         .where((tag) => prefixes.any(tag.startsWith))
         .toList(growable: false);
@@ -164,7 +241,42 @@ class AutoHubCandidateConfigBuilder {
       workerPorts: List.unmodifiable(ports),
       workerSelectorTags: List.unmodifiable(selectorTags),
       workerInboundTags: List.unmodifiable(inboundTags),
+      canonicalSnapshot: canonicalSnapshot,
+      canonicalNodeIdsByEmittedTag:
+          Map.unmodifiable(canonicalNodeIdsByEmittedTag),
+      canonicalUnmappedNodeIds: Map.unmodifiable(canonicalUnmappedNodeIds),
     );
+  }
+
+  String _outboundSha256(String rawSource) {
+    if (rawSource.trim().isEmpty) {
+      throw StateError('An official LxBox node has no original outbound payload.');
+    }
+    final decoded = jsonDecode(rawSource);
+    if (decoded is! Map) {
+      throw const FormatException('Official LxBox outbound source is not a JSON object.');
+    }
+    final normalized = <String, dynamic>{};
+    for (final entry in decoded.entries) {
+      if (entry.key is! String) {
+        throw const FormatException('Official LxBox outbound contains a non-string key.');
+      }
+      normalized[entry.key as String] = entry.value;
+    }
+    return sha256
+        .convert(utf8.encode(jsonEncode(_sortJson(normalized))))
+        .toString();
+  }
+
+  Object? _sortJson(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((key) => key.toString()).toList()..sort();
+      return {
+        for (final key in keys) key: _sortJson(value[key]),
+      };
+    }
+    if (value is List) return value.map(_sortJson).toList(growable: false);
+    return value;
   }
 
   String _uniqueTag(String base, Set<String> occupied) {
@@ -206,6 +318,9 @@ class AutoHubCandidateConfig {
     required this.workerPorts,
     required this.workerSelectorTags,
     required this.workerInboundTags,
+    this.canonicalSnapshot,
+    this.canonicalNodeIdsByEmittedTag = const {},
+    this.canonicalUnmappedNodeIds = const {},
   });
 
   final String configJson;
@@ -216,4 +331,9 @@ class AutoHubCandidateConfig {
   final List<int> workerPorts;
   final List<String> workerSelectorTags;
   final List<String> workerInboundTags;
+  final AutoHubCanonicalCandidateSnapshot? canonicalSnapshot;
+  final Map<String, String> canonicalNodeIdsByEmittedTag;
+  final Map<String, String> canonicalUnmappedNodeIds;
+
+  bool get isCanonicalAutoHubRun => canonicalSnapshot != null;
 }

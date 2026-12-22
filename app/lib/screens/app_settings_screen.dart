@@ -21,6 +21,7 @@ import '../vpn/box_vpn_client.dart';
 import 'app_settings_screen/app_settings_dialogs.dart';
 import 'app_settings_screen/widgets/appearance_tab.dart';
 import 'app_settings_screen/widgets/automation_tab.dart';
+import 'app_settings_screen/widgets/autohub_receipt_tab.dart';
 import 'app_settings_screen/widgets/diagnostics_tab.dart';
 import 'app_settings_screen/widgets/general_tab.dart';
 import 'app_settings_screen/widgets/subscriptions_tab.dart';
@@ -514,8 +515,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
       animation: Listenable.merge([themeNotifier, LocaleController.I]),
       builder: (context, _) {
         return DefaultTabController(
-          length: 5,
-          initialIndex: widget.initialTab.clamp(0, 4),
+          length: 6,
+          initialIndex: widget.initialTab.clamp(0, 5),
           child: Scaffold(
             appBar: AppBar(
               title: Text(getLocalText.s("App Settings")),
@@ -526,6 +527,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
                   Tab(text: getLocalText.s("Subscriptions")),
                   Tab(text: getLocalText.s("Diagnostics")),
                   Tab(text: getLocalText.s("Automation")),
+                  Tab(text: getLocalText.s("AutoSubHub")),
                 ],
               ),
             ),
@@ -536,6 +538,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
                 _buildSubscriptionsTab(context),
                 _buildDiagnosticsTab(context),
                 AutomationTab(padding: _tabPadding(context)),
+                AutoHubReceiptSettingsTab(padding: _tabPadding(context)),
               ],
             ),
           ),
