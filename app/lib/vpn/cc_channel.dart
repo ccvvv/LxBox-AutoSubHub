@@ -765,6 +765,7 @@ class CcChannel {
   Future<ConnectionTestTrace> connectionTestOnce({
     required String link,
     required String tag,
+    ConnectionTestDepth depth = ConnectionTestDepth.http,
     String userAgent = '',
     int maxBytes = 0,
     List<List<String>> headers = const [],
@@ -777,6 +778,7 @@ class CcChannel {
         {
           'link': link,
           'tag': tag,
+          'depth': depth.wire,
           'user_agent': userAgent,
           'max_bytes': maxBytes,
           'headers': headers,
@@ -979,6 +981,22 @@ class CcChannel {
         {'runId': runId, 'tag': tag, 'link': link, 'timeoutMs': timeoutMs},
       ),
     );
+  }
+
+  /// Select one candidate on a worker-specific selector in the isolated
+  /// probe core. The selector is never shared with another worker or live VPN.
+  Future<bool> probeSelectOutbound(
+    int runId, {
+    required String selectorTag,
+    required String nodeTag,
+  }) async {
+    final r = await _methods.invokeMethod<Map<dynamic, dynamic>>(
+      _CcMethods.probeSelectOutbound,
+      {'runId': runId, 'selectorTag': selectorTag, 'nodeTag': nodeTag},
+    );
+    final result = _asMap(r ?? const {});
+    if (result['ok'] == true) return true;
+    throw StateError(result['error']?.toString() ?? 'Probe worker selector change failed.');
   }
 
   /// §669 — обрыв начатых замеров прогона [runId] (как [cancelPing] §175:
@@ -1298,6 +1316,25 @@ class CcChannel {
 
   Future<bool> closeConnections() async =>
       await _methods.invokeMethod<bool>(_CcMethods.ccCloseConnections) ?? false;
+
+  /// Install a diagnostic-only config in the :bg process memory.
+  /// The caller must reload the running core after this succeeds and clear it
+  /// in a finally block before restoring the saved configuration.
+  Future<bool> setProbeConfig(String sessionId, String config) async =>
+      await _methods.invokeMethod<bool>(_CcMethods.setProbeConfig, {
+        'sessionId': sessionId,
+        'config': config,
+      }) ??
+      false;
+
+  Future<bool> clearProbeConfig(String sessionId) async =>
+      await _methods.invokeMethod<bool>(_CcMethods.clearProbeConfig, {
+        'sessionId': sessionId,
+      }) ??
+      false;
+
+  Future<bool> hasProbeConfig() async =>
+      await _methods.invokeMethod<bool>(_CcMethods.hasProbeConfig) ?? false;
 
   Future<void> _invoke(String method) async {
     try {

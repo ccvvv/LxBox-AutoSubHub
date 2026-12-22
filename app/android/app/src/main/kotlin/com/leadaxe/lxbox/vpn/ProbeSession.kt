@@ -81,7 +81,7 @@ object ProbeSession : CommandServerHandler {
 
     val active: Boolean get() = session.get() != null
 
-    /// Запуск сессии с готовым probe-конфигом (без inbound'ов). Возвращает
+    /// Запуск сессии с готовым probe-конфигом без TUN. Loopback worker inbound'ы допустимы. Возвращает
     /// `{error, runId}`: error '' при успехе, иначе текст ошибки (runId 0).
     /// Повторный вызов поверх живой сессии — рестарт: старая закрывается, её
     /// владелец дальше получает [STALE_RUN].
@@ -169,6 +169,20 @@ object ProbeSession : CommandServerHandler {
         s.cancelled = true
         s.disconnectClient()
         Log.d(TAG, "probe run $runId cancelled")
+    }
+
+    /// Selects a node on one worker-owned selector in the isolated probe core.
+    /// Each worker owns a distinct selector, so concurrent workers never mutate
+    /// the same selection state.
+    fun selectOutbound(runId: Long, selectorTag: String, nodeTag: String): Map<String, Any> {
+        val (s, why) = sessionFor(runId)
+        if (s == null) return mapOf("ok" to false, "error" to why)
+        return runCatching {
+            s.client.selectOutbound(selectorTag, nodeTag)
+            mapOf("ok" to true, "error" to "")
+        }.getOrElse {
+            mapOf("ok" to false, "error" to (it.message ?: "probe selector change failed"))
+        }
     }
 
     /// §392 — диагностический HTTP GET через узел probe-сессии (kernel SPEC
@@ -297,7 +311,7 @@ object ProbeSession : CommandServerHandler {
         override fun sendNotification(notification: io.nekohasekai.libbox.Notification) {}
     }
 
-    /// Клиент без подписок — только unary urlTestOutbound (аналог PingHandler).
+    /// Клиент без подписок: unary selector, urlTestOutbound и GET вызовы.
     private object ProbeClientHandler : CommandClientHandler {
         override fun connected() { runCatching { Log.d(TAG, "client connected") } }
         override fun disconnected(message: String) {

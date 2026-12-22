@@ -2733,6 +2733,51 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     }
   }
 
+  /// Build a diagnostic-only config from the current user lists plus
+  /// caller-supplied candidate lists. Unlike [generateConfig], this path does
+  /// not stage build records, write the config file, update dirty generations,
+  /// or publish candidate nodes into the user's subscription state.
+  Future<BuildResult> buildProbeConfig({
+    required List<ServerList> candidateLists,
+  }) async {
+    if (stale) throw const StaleSceneOwnerError();
+    if (await SettingsStorage.getConfigLockedForDebug()) {
+      throw StateError(
+        'Temporary node screening is unavailable while the Debug API config is pinned.',
+      );
+    }
+    await _hydrateEnabledEntries();
+    if (stale) throw const StaleSceneOwnerError();
+
+    final lists = <ServerList>[];
+    for (final entry in _entries) {
+      final list = entry.list;
+      lists.add(
+        list is SubscriptionServers && list.groupDefaults.isNotEmpty
+            ? list.withGroupDefaultsApplied()
+            : list,
+      );
+    }
+    // Candidate lists are appended only to this local build snapshot. They are
+    // never inserted into _entries and therefore cannot be persisted as user
+    // subscriptions by this diagnostic path.
+    lists.addAll(candidateLists.where((list) => list.enabled));
+
+    final tailscaleStateRoot = await _tailscaleStateRoot();
+    await SettingsStorage.seedDefaultPresets();
+    await SettingsStorage.seedLateDefaultPresets();
+    final settings = await readStoredBuildSettings(
+      tailscaleStateRoot: tailscaleStateRoot,
+      tailscaleStateDirs:
+          await _prepareTailscaleState(tailscaleStateRoot, lists),
+    );
+    final result = await buildConfig(lists: lists, settings: settings);
+    if (result.validation.hasFatal) {
+      throw FatalValidationException(result.validation.fatal);
+    }
+    return result;
+  }
+
   /// §435 — native `Context.filesDir` для `state_directory` узлов Tailscale.
   /// Кэшируется только успешный ответ (в юнит-тестах канала нет → пусто).
   static String? _filesDirCache;

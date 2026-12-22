@@ -73,9 +73,13 @@ class _CcMethods {
   static const ccTakeTaildropOpenRequest = 'ccTakeTaildropOpenRequest';
   static const ccUrlTestGroup = 'ccUrlTestGroup';
   static const ccUrlTestOutbound = 'ccUrlTestOutbound';
+  static const setProbeConfig = 'setProbeConfig';
+  static const clearProbeConfig = 'clearProbeConfig';
+  static const hasProbeConfig = 'hasProbeConfig';
   static const probeCancel = 'probeCancel';
   static const probeGetUrl = 'probeGetUrl';
   static const probeStunTest = 'probeStunTest'; // §774
+  static const probeSelectOutbound = 'probeSelectOutbound';
   static const probeStart = 'probeStart';
   static const probeStop = 'probeStop';
   static const probeUrlTest = 'probeUrlTest';

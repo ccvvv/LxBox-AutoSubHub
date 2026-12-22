@@ -91,7 +91,10 @@ class HomeDrawer extends StatelessWidget {
               title: Text(getLocalText.s("Diagnostics")),
               subtitle: Text(getLocalText.s("URL check and speed test")),
               onTap: () =>
-                  _go(context, DiagnosticsScreen(homeController: controller)),
+                  _go(context, DiagnosticsScreen(
+                    homeController: controller,
+                    subscriptionController: subController,
+                  )),
             ),
             ListTile(
               leading: const Icon(Icons.bar_chart_outlined),

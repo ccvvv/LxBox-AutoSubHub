@@ -1027,10 +1027,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
       case 'speedtest':
         return DiagnosticsScreen(
           homeController: _controller,
+          subscriptionController: _subController,
           initialTab: DiagnosticsTab.speedTest,
         );
       case 'diagnostics':
-        return DiagnosticsScreen(homeController: _controller);
+        return DiagnosticsScreen(
+          homeController: _controller,
+          subscriptionController: _subController,
+        );
       case 'stats':
         // Как пункт drawer: без поднятого туннеля данных нет — кнопку прячем.
         if (!_controller.state.tunnelUp) return null;

@@ -14,7 +14,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, autohub-integration]
     tags:
       - "v*"
   pull_request:
@@ -62,6 +62,7 @@ jobs:
   meta:
     name: Meta
     if: startsWith(github.ref, 'refs/tags/v') ||
+        (github.ref == 'refs/heads/autohub-integration' && github.event_name == 'push') ||
         (github.event_name == 'workflow_dispatch' && github.event.inputs.run_mode != 'checks')
     runs-on: ubuntu-latest
     outputs:
@@ -443,6 +444,7 @@ jobs:
       (needs.checks.result == 'success' ||
        (needs.checks.result == 'skipped' && github.event.inputs.run_mode == 'build-fast')) &&
       (startsWith(github.ref, 'refs/tags/v') ||
+       (github.ref == 'refs/heads/autohub-integration' && github.event_name == 'push') ||
        (github.event_name == 'workflow_dispatch' && github.event.inputs.run_mode != 'checks'))
     needs: [meta, checks]
     runs-on: ubuntu-latest

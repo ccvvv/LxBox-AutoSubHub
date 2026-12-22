@@ -508,7 +508,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             "ccResumeClients", "ccResyncForReopen", "ccSetStatusFast", "ccStartConnectionTest",
             "ccStartTaildropInbox", "ccStartTailscalePing", "ccStartTailscaleStatus",
             "ccStopConnectionTest", "ccStopNetworkQualityTest", "ccStopStunTest", "ccStopTaildropInbox", "ccStopTailscalePing",
-            "ccStopTailscaleStatus" -> toBg(call, result)
+            "ccStopTailscaleStatus", "clearProbeConfig", "hasProbeConfig" -> toBg(call, result)
             // Долгие (остановка туннеля, блокирующий gRPC к ядру, замеры, проба,
             // проверка конфига, профиль, отправка) — запуск той же полосой,
             // исполнение на своём потоке `:bg`, ответ кадром канала событий:
@@ -524,7 +524,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             "ccTaildropInboxSnapshot", "ccTaildropMarkRead", "ccTaildropSendBytes",
             "ccTailscaleLogin", "ccTailscaleLogout", "ccUrlTestGroup", "ccUrlTestOutbound",
             "checkConfig", "formatConfig", "inspectRuleSet", "getCoreVersion", "pprofProfile", "probeCancel",
-            "probeGetUrl", "probeStart", "probeStop", "probeUrlTest",
+            "probeGetUrl", "probeStart", "probeStop", "probeUrlTest", "setProbeConfig",
             // §750 — операции ассистента (Debug API): исполняет `:bg`.
             "assistantOverview", "assistantListExits", "assistantCheckUrl", "assistantCheckExit",
             "assistantFindApps", "assistantAppRoute", "assistantSelectExit" -> toBg(call, result, long = true)

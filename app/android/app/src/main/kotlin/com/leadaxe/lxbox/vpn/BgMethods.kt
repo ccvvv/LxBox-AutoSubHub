@@ -50,6 +50,17 @@ object BgMethods {
             // ───────────── состояние туннеля ─────────────
             // Снимок с меткой порядка — окно ведёт по нему свою копию
             // `TunnelState` и отвечает Dart на `getVpnStatus`.
+            "pathMtuVpnRouteStatus" -> {
+                val active = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    BoxApplication.connectivity.activeNetwork
+                } else null
+                val caps = active?.let { BoxApplication.connectivity.getNetworkCapabilities(it) }
+                mapOf(
+                    "vpn_transport" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true),
+                    "vpn_service_live" to (BoxVpnService.live != null),
+                    "active_network_present" to (active != null),
+                )
+            }
             "tunnelSnapshot" -> BgEvents.wireToMap(TunnelState.wire())
             "getTunnelUptimeMs" -> {
                 // §187 — прошедшие мс с реального старта туннеля. Монотонные
@@ -103,6 +114,26 @@ object BgMethods {
             "quitApp" -> quitApp(ctx)
             // Файл конфига переписан окном — сбросить кэш.
             "configSaved" -> { ConfigManager.invalidate(); true }
+
+            // Диагностическая конфигурация живёт только в памяти :bg:
+            // Flutter должен явно вызвать reloadVPN/startVpnService после установки
+            // и очистить её после теста, затем снова перезагрузить основной конфиг.
+            "setProbeConfig" -> {
+                val sessionId = a.str("sessionId")
+                val config = a.str("config")
+                if (!ConfigManager.setTemporary(sessionId, config)) {
+                    throw BgError("INVALID_PROBE_CONFIG", "temporary config rejected")
+                }
+                true
+            }
+            "clearProbeConfig" -> {
+                val sessionId = a.str("sessionId")
+                if (!ConfigManager.clearTemporary(sessionId)) {
+                    throw BgError("PROBE_SESSION_MISMATCH", "temporary config belongs to another session")
+                }
+                true
+            }
+            "hasProbeConfig" -> ConfigManager.hasTemporary()
 
             // ───────────── подписи уведомления ─────────────
             "setNotificationTitle" -> {
@@ -243,6 +274,9 @@ object BgMethods {
             "pathMtuResolve" -> PathMtuProbe.resolve(a.str("host").trim())
             "pathMtuProbe" -> PathMtuProbe.probeCall(
                 a.str("ip"), a.int("size", 0), a.int("timeoutMs", 1000), a.int("seq", 0),
+            )
+            "pathMtuTcpPreflight" -> PathMtuProbe.tcpPreflight(
+                a.str("host"), a.int("port", 0), a.int("timeoutMs", 3000),
             )
 
             // ───────────── Taildrop ─────────────

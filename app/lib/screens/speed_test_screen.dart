@@ -79,7 +79,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
   double _ping = 0;
   double _progress = 0;
   List<_SpeedTestResult> get _history => _sessionHistory;
-  int _streams = 4;
+  int _streams = 10;
 
   /// §279 — server selection is keyed by the stable template `id`, not by
   /// list index (order/names may change between template versions).
@@ -219,7 +219,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
         _status = getLocalText.s("Testing download...");
       });
 
-      // Download — 4 parallel streams
+      // Download — configured parallel streams
       final dlSpeed = await _testDownload();
       if (!mounted) return;
       setState(() {
