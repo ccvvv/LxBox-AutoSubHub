@@ -8411,11 +8411,25 @@
   "Test %d passed nodes with Stage 6 workers": {
     "value": "使用第六阶段工作线程测试 %d 个通过筛选的节点"
   },
-  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results stay on this phone; no receipt upload or subscription modification.": "自动六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 真实 VPN/TUN 下载。第 6 阶段使用一个 Android VPNService/TUN 和一个 sing-box 核心，最多 10 个 worker 并发运行。每个 worker 拥有独立 selector 和源端口范围，其 TCP 流量会路由到对应候选节点，不切换界面上当前 VPN 节点。每个结果都会在完整下载 5 MiB 前后核验出口 IP，硬超时 10 秒，最低速度 512 KiB/s。每批 1000 个节点结束后恢复原 VPN 配置和选中节点。结果仅保存在本机，不上传回执，也不修改订阅。",
-  "Stage 6 real VPN/TUN results: %d / %d passed": "第 6 阶段真实 VPN/TUN 结果：通过 %d / %d",
-  "Stage 6 requires VPN mode with an Android TUN inbound. Switch from proxy-only mode and retry.": "第 6 阶段需要使用带 Android TUN 入站的 VPN 模式。请从纯代理模式切换到 VPN 模式后重试。",
-  "Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and source-port route until its current download finishes.": "第 6 阶段只接收第 1–5 阶段完成后的节点。每个 worker 在当前下载结束前保持自己的 selector 和源端口路由。",
-  "Stage 6 · TUN worker %d · %s · %d / %d bytes · %s": "第 6 阶段 · TUN worker %d · %s · %d / %d 字节 · %s",
-  "Starting Stage 6 through one VPN/TUN with up to 10 concurrent workers for %d passed nodes…": "正在通过一个 VPN/TUN 启动第 6 阶段，最多 10 个 worker 并发测试 %d 个通过节点…",
-  "This stage accepts only nodes that passed all five upstream gates. One Android VPNService/TUN and one sing-box core run up to 10 concurrent workers. Each worker uses its own selector and source-port range, so its TCP traffic is routed to its candidate without switching the visible VPN node.": "本阶段只接收通过前五个阶段全部门槛的节点。一个 Android VPNService/TUN 和一个 sing-box 核心最多同时运行 10 个 worker。每个 worker 使用独立 selector 和源端口范围，将 TCP 流量路由到自己的候选节点，不切换界面上当前 VPN 节点。"
+  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results stay on this phone; no receipt upload or subscription modification.": {
+    "value": "自动六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 真实 VPN/TUN 下载。第 6 阶段使用一个 Android VPNService/TUN 和一个 sing-box 核心，最多 10 个 worker 并发运行。每个 worker 拥有独立 selector 和源端口范围，其 TCP 流量会路由到对应候选节点，不切换界面上当前 VPN 节点。每个结果都会在完整下载 5 MiB 前后核验出口 IP，硬超时 10 秒，最低速度 512 KiB/s。每批 1000 个节点结束后恢复原 VPN 配置和选中节点。结果仅保存在本机，不上传回执，也不修改订阅。"
+  },
+  "Stage 6 real VPN/TUN results: %d / %d passed": {
+    "value": "第 6 阶段真实 VPN/TUN 结果：通过 %d / %d"
+  },
+  "Stage 6 requires VPN mode with an Android TUN inbound. Switch from proxy-only mode and retry.": {
+    "value": "第 6 阶段需要使用带 Android TUN 入站的 VPN 模式。请从纯代理模式切换到 VPN 模式后重试。"
+  },
+  "Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and source-port route until its current download finishes.": {
+    "value": "第 6 阶段只接收第 1–5 阶段完成后的节点。每个 worker 在当前下载结束前保持自己的 selector 和源端口路由。"
+  },
+  "Stage 6 · TUN worker %d · %s · %d / %d bytes · %s": {
+    "value": "第 6 阶段 · TUN worker %d · %s · %d / %d 字节 · %s"
+  },
+  "Starting Stage 6 through one VPN/TUN with up to 10 concurrent workers for %d passed nodes…": {
+    "value": "正在通过一个 VPN/TUN 启动第 6 阶段，最多 10 个 worker 并发测试 %d 个通过节点…"
+  },
+  "This stage accepts only nodes that passed all five upstream gates. One Android VPNService/TUN and one sing-box core run up to 10 concurrent workers. Each worker uses its own selector and source-port range, so its TCP traffic is routed to its candidate without switching the visible VPN node.": {
+    "value": "本阶段只接收通过前五个阶段全部门槛的节点。一个 Android VPNService/TUN 和一个 sing-box 核心最多同时运行 10 个 worker。每个 worker 使用独立 selector 和源端口范围，将 TCP 流量路由到自己的候选节点，不切换界面上当前 VPN 节点。"
+  }
 }
