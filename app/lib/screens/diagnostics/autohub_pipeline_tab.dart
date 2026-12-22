@@ -6,6 +6,7 @@ import '../../controllers/subscription_controller.dart';
 import '../../services/autohub_pipeline_coordinator.dart';
 import '../../services/autohub_subscription_source_repository.dart';
 import '../../services/autohub_candidate_runtime.dart';
+import '../../services/autohub_probe_handoff.dart';
 import '../../services/l10n/locale_controller.dart';
 
 /// Runs AutoSubHub stages 1–5 against the currently selected LXBox group.
@@ -79,6 +80,15 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   Future<void> _removeSource(AutoHubSubscriptionSource source) async {
     await _sourceRepository.removeSource(source.id);
     await _loadSources();
+  }
+
+  Future<void> _activateCandidatesForTun() async {
+    try {
+      await AutoHubCandidateRuntime.instance.activateForTun(home: widget.homeController);
+      if (mounted) setState(() => _status = getLocalText.s("Candidate config active. Continue to Stage 6."));
+    } catch (error) {
+      if (mounted) setState(() => _status = getLocalText.s("Stage 6 activation failed: %s", error));
+    }
   }
 
   Future<void> _restoreCandidateConfig() async {
@@ -236,6 +246,17 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           icon: const Icon(Icons.play_arrow),
           label: Text(_running ? getLocalText.s("Testing…") : getLocalText.s("Start stages 1–5 (VPN not required)")),
         ),
+        if (AutoHubProbeHandoff.instance.preTunCompleted &&
+            AutoHubProbeHandoff.instance.passedNodeTags.isNotEmpty &&
+            state.tunnelUp &&
+            !AutoHubCandidateRuntime.instance.hasActiveSession) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _running ? null : _activateCandidatesForTun,
+            icon: const Icon(Icons.vpn_key),
+            label: Text(getLocalText.s("Activate candidates for Stage 6 TUN test")),
+          ),
+        ],
         if (AutoHubCandidateRuntime.instance.hasActiveSession) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
