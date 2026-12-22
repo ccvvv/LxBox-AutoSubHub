@@ -68,12 +68,6 @@ class AutoHubCandidateConfigBuilder {
           );
         }
       }
-      if (canonicalNodes.length != canonicalSnapshot.exportedNodeCount) {
-        throw StateError(
-          'LxBox parser emitted ${canonicalNodes.length} of '
-          '${canonicalSnapshot.exportedNodeCount} verified official outbounds.',
-        );
-      }
       prefixes.add(canonicalPrefix);
       sourceNodeCounts['autohub-official-candidate'] =
           canonicalSnapshot.candidateNodeCount;
@@ -147,17 +141,16 @@ class AutoHubCandidateConfigBuilder {
               'verified_outbound_not_emitted_by_lxbox_builder';
         }
       }
-      if (canonicalNodeIdsByEmittedTag.length !=
-          canonicalSnapshot.exportedNodeCount - canonicalUnmappedNodeIds.length +
-              canonicalSnapshot.unsupportedNodeCount) {
-        // The complete canonical coverage is checked below against the sidecar.
-        final mappedIds = canonicalNodeIdsByEmittedTag.values.toSet();
-        final missingIds = canonicalSnapshot.nodeIdsByOutboundTag.values
-            .where((id) => !mappedIds.contains(id))
-            .toSet();
-        if (missingIds.length != canonicalUnmappedNodeIds.length) {
-          throw StateError('Official candidate identity coverage is inconsistent.');
-        }
+      final mappedIds = canonicalNodeIdsByEmittedTag.values.toSet();
+      final unmappedExportedIds = canonicalSnapshot.nodeIdsByOutboundTag.values
+          .where((id) => !mappedIds.contains(id))
+          .toSet();
+      if (mappedIds.length + unmappedExportedIds.length !=
+          canonicalSnapshot.exportedNodeCount ||
+          canonicalUnmappedNodeIds.length !=
+              canonicalSnapshot.unsupportedNodeCount +
+                  unmappedExportedIds.length) {
+        throw StateError('Official candidate identity coverage is inconsistent.');
       }
     }
     final candidateTags = built.nodeByEmittedTag.keys
