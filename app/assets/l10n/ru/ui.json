@@ -8630,12 +8630,6 @@
   "Copy added below the subscription, turned off: %s": {
     "value": "Копия добавлена под подпиской, выключена: %s"
   },
-  "AutoSubHub · stages 1–5": {
-    "value": "AutoSubHub · этапы 1–5"
-  },
-  "Sequential node screening: physical TCP preflight → sing-box outbound → 3 of 9 application sites → 1 explicit streaming verdict → proxy download. Results stay on this phone. No receipt upload or subscription modification.": {
-    "value": "Последовательная проверка узлов: физическая проверка TCP → исходящий прокси sing-box → успех на 3 из 9 сайтов приложений → не менее 1 явного результата проверки стриминга → загрузка через прокси. Результаты остаются на телефоне. Отчёты не отправляются, подписки не изменяются."
-  },
   "VPN: %s": {
     "value": "VPN: %s"
   },
@@ -8644,12 +8638,6 @@
   },
   "Testing…": {
     "value": "Проверка…"
-  },
-  "Starting stages 1–5…": {
-    "value": "Запуск этапов 1–5…"
-  },
-  "Completed: %d / %d passed stages 1–5.": {
-    "value": "Завершено: %d из %d узлов прошли этапы 1–5."
   },
   "Local results: %d / %d passed": {
     "value": "Локальные результаты: %d из %d прошли проверку"
@@ -8726,9 +8714,6 @@
   "AutoHub Probe": {
     "value": "Проверка AutoHub"
   },
-  "%d/%d · %s · %s": {
-    "value": "%d/%d · %s · %s"
-  },
   "External test sources": {
     "value": "Внешние источники для тестирования"
   },
@@ -8750,12 +8735,6 @@
   "%d%%": {
     "value": "%d%%"
   },
-  "Activate candidates for Stage 6 TUN test": {
-    "value": "Активировать кандидатов для TUN-теста этапа 6"
-  },
-  "Candidate config active. Continue to Stage 6.": {
-    "value": "Конфигурация кандидатов активна. Перейдите к этапу 6."
-  },
   "Completed nodes: %d": {
     "value": "Завершено узлов: %d"
   },
@@ -8774,22 +8753,46 @@
   "Node failed egress verification; continuing with the next node.": {
     "value": "Узел не прошёл проверку выхода; переходим к следующему узлу."
   },
-  "Stage 6 activation failed: %s": {
-    "value": "Не удалось активировать этап 6: %s"
-  },
-  "Stages 1–5 complete. Candidate config is ready for Stage 6.": {
-    "value": "Этапы 1–5 завершены. Конфигурация кандидатов готова для этапа 6."
-  },
-  "Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6.": {
-    "value": "Этапы 1–5 завершены. Подключите VPN, затем активируйте кандидатов для этапа 6."
-  },
-  "Start stages 1–5 (VPN not required)": {
-    "value": "Запустить этапы 1–5 (VPN не требуется)"
-  },
   "TUN download %d/%d: %s": {
     "value": "Загрузка через TUN %d/%d: %s"
   },
   "VPN route changed; final stage aborted.": {
     "value": "Маршрут VPN изменился; финальный этап прерван."
+  },
+  "All 1000-node groups completed. Pre-TUN passed: %d / %d · VPN/TUN passed: %d / %d.": {
+    "value": "Все группы узлов завершены. Прошли этапы до TUN: %d / %d · VPN/TUN прошли: %d / %d."
+  },
+  "AutoSubHub · stages 1–6": {
+    "value": "AutoSubHub · этапы 1–6"
+  },
+  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download. Connect LXBox VPN first. Results stay on this phone; no receipt upload or subscription modification.": {
+    "value": "Автоматическая проверка из шести этапов: TCP → Sing-box → приложения → стриминг → загрузка через прокси → загрузка через Android VPN/TUN. Сначала подключите VPN LXBox. Результаты остаются на этом телефоне; квитанции не отправляются, подписки не изменяются."
+  },
+  "Connect LXBox VPN before starting the automatic six-stage test.": {
+    "value": "Перед запуском автоматической проверки подключите VPN LXBox."
+  },
+  "Group %d/%d completed all six stages: VPN/TUN passed %d / %d.": {
+    "value": "Группа %d/%d завершила все шесть этапов: VPN/TUN прошли %d / %d."
+  },
+  "Group %d/%d · %d/%d · %s · %s": {
+    "value": "Группа %d/%d · %d/%d · %s · %s"
+  },
+  "Group %d/%d · VPN/TUN %d/%d · %s": {
+    "value": "Группа %d/%d · VPN/TUN %d/%d · %s"
+  },
+  "Group %d/%d: no node passed the first five stages; skipping VPN/TUN.": {
+    "value": "Группа %d/%d: ни один узел не прошёл первые пять этапов; VPN/TUN пропущен."
+  },
+  "Select a VPN group before starting the test.": {
+    "value": "Перед запуском выберите группу VPN."
+  },
+  "Start automatic stages 1–6": {
+    "value": "Запустить автоматическую проверку (этапы 1–6)"
+  },
+  "Starting stages 1–6…": {
+    "value": "Запуск этапов 1–6…"
+  },
+  "VPN/TUN results: %d / %d passed": {
+    "value": "Результаты VPN/TUN: пройдено %d / %d"
   }
 }
