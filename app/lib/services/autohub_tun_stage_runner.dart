@@ -82,7 +82,7 @@ class AutoHubTunStageRunner {
       final resolvedAddresses = await _resolveTargetAddresses();
 
       // Attribute each candidate while the isolated probe core is still live.
-      final expectedEgress = <String, String>{};
+      final expectedEgress = <String, _ExpectedEgress>{};
       final attributionErrors = <String, String>{};
       for (var offset = 0; offset < candidates.length; offset += _egressConcurrency) {
         final end = (offset + _egressConcurrency).clamp(0, candidates.length).toInt();
@@ -193,8 +193,9 @@ class AutoHubTunStageRunner {
                 ..findProxy = (_) => 'DIRECT';
 
               final expected = expectedEgress[tag]!;
+              socketFactory.addressType = expected.addressType;
               final egressBefore = await _readEgressIp(client);
-              if (egressBefore != expected) {
+              if (egressBefore != expected.ip) {
                 record(index, _failure(
                   tag,
                   'Worker $worker traffic did not emerge through its selected candidate (egress IP mismatch).',
@@ -214,7 +215,7 @@ class AutoHubTunStageRunner {
               }
 
               final egressAfter = await _readEgressIp(client);
-              if (egressAfter != expected || egressBefore != egressAfter) {
+              if (egressAfter != expected.ip || egressBefore != egressAfter) {
                 record(index, _failure(
                   tag,
                   'Worker $worker TUN egress changed during download; result discarded.',
@@ -270,7 +271,7 @@ class AutoHubTunStageRunner {
     return Map.unmodifiable(resolved);
   }
 
-  Future<String> _readOutboundEgressIp(String tag, int runId) async {
+  Future<_ExpectedEgress> _readOutboundEgressIp(String tag, int runId) async {
     final result = await CcChannel.instance.probeGetUrl(
       tag,
       runId: runId,
@@ -284,7 +285,25 @@ class AutoHubTunStageRunner {
         'Probe egress lookup failed: HTTP ${result.status} ${result.error}',
       );
     }
-    return _parseEgressIp(result.content);
+    return _ExpectedEgress(
+      ip: _parseEgressIp(result.content),
+      addressType: _parseRemoteAddress(result.remoteAddr)?.type,
+    );
+  }
+
+  InternetAddress? _parseRemoteAddress(String raw) {
+    var host = raw.trim();
+    if (host.startsWith('[')) {
+      final close = host.indexOf(']');
+      if (close > 0) host = host.substring(1, close);
+    } else {
+      final lastColon = host.lastIndexOf(':');
+      if (lastColon > 0 && host.indexOf(':') == lastColon &&
+          int.tryParse(host.substring(lastColon + 1)) != null) {
+        host = host.substring(0, lastColon);
+      }
+    }
+    return InternetAddress.tryParse(host);
   }
 
   String _parseEgressIp(String body) {
@@ -426,9 +445,16 @@ class AutoHubTunStageRunner {
       };
 }
 
+class _ExpectedEgress {
+  const _ExpectedEgress({required this.ip, required this.addressType});
+
+  final String ip;
+  final InternetAddressType? addressType;
+}
+
 /// One worker's socket allocator. It cycles only within that worker's
-/// source-port block and retries another port/address when a local bind or
-/// connect fails, avoiding immediate TIME_WAIT port reuse.
+/// source-port block and uses the same destination address family as the
+/// probe reference, avoiding false egress mismatches on dual-stack nodes.
 class _WorkerSocketFactory {
   _WorkerSocketFactory({
     required String sourcePortRange,
@@ -446,6 +472,7 @@ class _WorkerSocketFactory {
   }
 
   final Map<String, List<InternetAddress>> resolvedAddresses;
+  InternetAddressType? addressType;
   late final int _firstPort;
   late final int _lastPort;
   int _cursor = 0;
@@ -458,9 +485,17 @@ class _WorkerSocketFactory {
     if (proxyHost != null || proxyPort != null) {
       throw StateError('Stage 6 sockets must not use an HTTP proxy.');
     }
-    final addresses = resolvedAddresses[uri.host.toLowerCase()];
-    if (addresses == null || addresses.isEmpty) {
+    final allAddresses = resolvedAddresses[uri.host.toLowerCase()];
+    if (allAddresses == null || allAddresses.isEmpty) {
       throw SocketException('No pre-resolved address for ${uri.host}.');
+    }
+    final addresses = addressType == null
+        ? allAddresses
+        : allAddresses.where((address) => address.type == addressType).toList();
+    if (addresses.isEmpty) {
+      throw SocketException(
+        'No pre-resolved ${addressType == InternetAddressType.IPv6 ? 'IPv6' : 'IPv4'} address for ${uri.host}.',
+      );
     }
     final portCount = _lastPort - _firstPort + 1;
     Object? lastError;
