@@ -184,7 +184,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           keyboardType: TextInputType.url,
           decoration: InputDecoration(
             labelText: getLocalText.s("URL"),
-            hintText: 'https://…',
+            hintText: getLocalText.s("https://…"),
             border: const OutlineInputBorder(),
           ),
         ),
@@ -216,7 +216,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
               subtitle: Text(
                 source.lastFetchedAt == null
                     ? source.url
-                    : '${source.lastNodeCount} nodes · ${source.url}',
+                    : getLocalText.s("%d nodes · %s", source.lastNodeCount, source.url),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
