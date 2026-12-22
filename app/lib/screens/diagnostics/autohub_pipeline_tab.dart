@@ -6,6 +6,7 @@ import '../../controllers/subscription_controller.dart';
 import '../../services/autohub_pipeline_coordinator.dart';
 import '../../services/autohub_subscription_source_repository.dart';
 import '../../services/autohub_candidate_runtime.dart';
+import '../../services/autohub_canonical_candidate_repository.dart';
 import '../../services/autohub_probe_handoff.dart';
 import '../../services/autohub_tun_stage_runner.dart';
 import '../../services/l10n/locale_controller.dart';
@@ -34,6 +35,8 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   final Map<String, Map<String, int>> _stageStats = {};
   final AutoHubTunStageRunner _tunRunner = AutoHubTunStageRunner();
   bool _running = false;
+  bool _canonicalFeedLoading = false;
+  AutoHubCanonicalCandidateSnapshot? _lastCanonicalSnapshot;
   String _status = getLocalText.s("Ready");
   String _activeTag = '';
   String _activeStage = '';
@@ -103,7 +106,39 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
     if (mounted) setState(() => _results = saved);
   }
 
-  Future<void> _run() async {
+  Future<void> _runOfficial() async {
+    if (_running || _canonicalFeedLoading) return;
+    setState(() {
+      _canonicalFeedLoading = true;
+      _status = getLocalText.s("Fetching and verifying the official AutoSubHub candidate snapshot…");
+    });
+    try {
+      final snapshot = await AutoHubCanonicalCandidateRepository().fetchLatest();
+      if (!mounted) return;
+      setState(() {
+        _canonicalFeedLoading = false;
+        _status = getLocalText.s(
+          "Verified official snapshot: %d candidates · %d LxBox-compatible · %d unsupported.",
+          snapshot.candidateNodeCount,
+          snapshot.exportedNodeCount,
+          snapshot.unsupportedNodeCount,
+        );
+      });
+      await _run(canonicalSnapshot: snapshot);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _canonicalFeedLoading = false;
+          _lastCanonicalSnapshot = null;
+          _status = getLocalText.s("Official candidate fetch failed: %s", error);
+        });
+      }
+    }
+  }
+
+  Future<void> _run({
+    AutoHubCanonicalCandidateSnapshot? canonicalSnapshot,
+  }) async {
     final initialState = widget.homeController.state;
     // Stages 1–6 all use the same isolated probe core. Stage 6 assigns each
     // worker a private selector and loopback proxy inbound; it never switches
@@ -121,14 +156,18 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       _total = 0;
       _activeTag = '';
       _activeStage = 'tcp';
+      _lastCanonicalSnapshot = canonicalSnapshot;
     });
     try {
-      if (_selectedSourceIds.isEmpty) {
+      if (canonicalSnapshot == null && _selectedSourceIds.isEmpty) {
         throw StateError('Add and select at least one external subscription source.');
       }
       final probe = await AutoHubCandidateRuntime.instance.startProbe(
         subscriptions: widget.subscriptionController,
-        sourceIds: _selectedSourceIds.toList(growable: false),
+        sourceIds: canonicalSnapshot == null
+            ? _selectedSourceIds.toList(growable: false)
+            : const <String>[],
+        canonicalSnapshot: canonicalSnapshot,
       );
       final results = await _coordinator.run(
         group: group,
@@ -349,6 +388,25 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
         Text(getLocalText.s("Group: %s", state.selectedGroup ?? "—")),
         Text(getLocalText.s("Current group nodes: %d (independent candidates are loaded from selected sources)", state.nodes.length)),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _running || _canonicalFeedLoading ? null : _runOfficial,
+          icon: const Icon(Icons.verified_outlined),
+          label: Text(_canonicalFeedLoading
+              ? getLocalText.s("Verifying official candidate feed…")
+              : getLocalText.s("Test official AutoSubHub candidate pool")),
+        ),
+        if (_lastCanonicalSnapshot != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(getLocalText.s(
+              "Verified snapshot %s · %d candidates · %d exported · %d unsupported. Only this official run can generate an AutoSubHub receipt.",
+              _lastCanonicalSnapshot!.candidateCommit.substring(0, 12),
+              _lastCanonicalSnapshot!.candidateNodeCount,
+              _lastCanonicalSnapshot!.exportedNodeCount,
+              _lastCanonicalSnapshot!.unsupportedNodeCount,
+            )),
+          ),
         const SizedBox(height: 16),
         Text(getLocalText.s("External test sources"),
             style: Theme.of(context).textTheme.titleSmall),
