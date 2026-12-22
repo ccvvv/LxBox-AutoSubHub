@@ -134,9 +134,6 @@ class AutoHubCandidateRuntime {
             await restore();
             throw StateError('The candidate config did not retain the original VPN group.');
           }
-          if (home.state.selectedGroup != group) {
-            home.setSelectedGroup(group);
-          }
           if (originalNode != null) {
             var originalGroupState = await _probeChannel.getGroup(group);
             if (originalGroupState?.selected != originalNode) {
@@ -261,10 +258,6 @@ class AutoHubCandidateRuntime {
     final home = _home;
     final group = _originalGroup;
     final node = _originalNode;
-    if (home != null && group != null &&
-        home.state.selectedGroup != group) {
-      home.setSelectedGroup(group);
-    }
     if (home != null && _originalTunnelWasUp && group != null) {
       final deadline = DateTime.now().add(const Duration(seconds: 15));
       while (DateTime.now().isBefore(deadline) &&
