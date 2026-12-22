@@ -260,10 +260,12 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
         }
 
         final tag = candidates[i];
-        if (mounted) setState(() {
-          _currentIndex = i + 1;
-          _status = getLocalText.s("TUN download %d/%d: %s", _currentIndex, _total, tag);
-        });
+        if (mounted) {
+          setState(() {
+            _currentIndex = i + 1;
+            _status = getLocalText.s("TUN download %d/%d: %s", _currentIndex, _total, tag);
+          });
+        }
         if (_home.state.activeInGroup != tag) {
           final selected = await _home.switchNode(tag);
           if (!selected || _home.state.activeInGroup != tag) {
