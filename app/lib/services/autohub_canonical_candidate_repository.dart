@@ -205,6 +205,7 @@ class AutoHubCanonicalCandidateRepository {
     }
 
     final nodeIdsByOutboundTag = <String, String>{};
+    final nodeIdsByOutboundSha256 = <String, String>{};
     final unsupportedNodeIds = <String, String>{};
     final seenIdentityIds = <String>{};
     for (final raw in identityNodes) {
@@ -244,6 +245,10 @@ class AutoHubCanonicalCandidateRepository {
           throw const FormatException('Duplicate LxBox identity outbound tag.');
         }
         nodeIdsByOutboundTag[tag] = id;
+        if (nodeIdsByOutboundSha256.containsKey(expectedHash)) {
+          throw const FormatException('Duplicate canonical LxBox outbound hash.');
+        }
+        nodeIdsByOutboundSha256[expectedHash] = id;
       } else if (status == 'unsupported') {
         final reason = row['reason'];
         if (reason is! String || reason.isEmpty) {
@@ -277,6 +282,7 @@ class AutoHubCanonicalCandidateRepository {
       manifest: Map.unmodifiable(manifest),
       lxboxDocument: Map.unmodifiable(lxboxDocument),
       nodeIdsByOutboundTag: Map.unmodifiable(nodeIdsByOutboundTag),
+      nodeIdsByOutboundSha256: Map.unmodifiable(nodeIdsByOutboundSha256),
       unsupportedNodeIds: Map.unmodifiable(unsupportedNodeIds),
     );
   }
@@ -345,6 +351,7 @@ class AutoHubCanonicalCandidateSnapshot {
     required this.manifest,
     required this.lxboxDocument,
     required this.nodeIdsByOutboundTag,
+    required this.nodeIdsByOutboundSha256,
     required this.unsupportedNodeIds,
   });
 
@@ -360,6 +367,7 @@ class AutoHubCanonicalCandidateSnapshot {
   /// Outbound tags are lookup keys only. Values are canonical full node IDs
   /// already verified against the original YAML and manifest fingerprints.
   final Map<String, String> nodeIdsByOutboundTag;
+  final Map<String, String> nodeIdsByOutboundSha256;
 
   /// Full canonical IDs excluded by the backend's LxBox protocol converter.
   final Map<String, String> unsupportedNodeIds;
