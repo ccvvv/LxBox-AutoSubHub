@@ -2,7 +2,6 @@ import '../controllers/home_controller.dart';
 import '../vpn/cc_channel.dart';
 import '../controllers/subscription_controller.dart';
 import 'autohub_candidate_config_builder.dart';
-import 'autohub_probe_handoff.dart';
 import 'autohub_temporary_config_session.dart';
 
 /// Process-wide owner for the immutable candidate snapshot and isolated probe
@@ -31,21 +30,6 @@ class AutoHubCandidateRuntime {
       _built?.tunWorkerSelectorTags ?? const [];
   List<String> get stage6WorkerSourcePortRanges =>
       _built?.workerSourcePortRanges ?? const [];
-
-  Future<bool> selectStage6WorkerNode({
-    required int runId,
-    required String selectorTag,
-    required String nodeTag,
-  }) {
-    if (_probeRunId != runId) {
-      throw StateError('The Stage 6 probe session is no longer active.');
-    }
-    return _probeChannel.probeSelectOutbound(
-      runId,
-      selectorTag: selectorTag,
-      nodeTag: nodeTag,
-    );
-  }
 
   /// Build candidates and start the isolated libbox probe core. No VPN
   /// selector is read or modified and no TUN is created by this path.
@@ -154,7 +138,7 @@ class AutoHubCandidateRuntime {
     required String selectorTag,
     required String nodeTag,
   }) async {
-    if (!_session.hasSession || !_originalTunnelWasUp && _home == null) {
+    if (!_session.hasSession) {
       throw StateError('The live Stage 6 TUN session is not active.');
     }
     return _probeChannel.selectOutbound(selectorTag, nodeTag);
