@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../controllers/home_controller.dart';
-/// AutoSubHub proof of concept: test up to two Shadowsocks outbounds through
-/// the already-running Android VPN/TUN. No explicit HTTP proxy is configured.
+import '../../services/autohub_probe_handoff.dart';
+
+/// Final AutoSubHub stage: test only the candidates handed off by stages 1–5
+/// through the already-running Android VPN/TUN. No explicit proxy is used.
 class AutoHubTunProbeTab extends StatefulWidget {
   const AutoHubTunProbeTab({super.key, required this.homeController});
 
@@ -36,18 +38,34 @@ class _TunProbeResult {
 class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   static const int _maxBytes = 1024 * 1024;
   static const Duration _timeout = Duration(seconds: 15);
+  final AutoHubProbeHandoff _handoff = AutoHubProbeHandoff.instance;
+
   bool _running = false;
-  String _status = 'Idle';
+  String _status = 'Waiting for stages 1–5.';
   final List<_TunProbeResult> _results = [];
 
   HomeController get _home => widget.homeController;
 
-  List<String> get _shadowsocksNodes {
-    final state = _home.state;
-    return state.nodes.where((tag) {
-      final type = state.activeModel[tag]?.type.toLowerCase();
-      return type == 'shadowsocks' || type == 'ss';
-    }).toList(growable: false);
+  @override
+  void initState() {
+    super.initState();
+    _handoff.addListener(_onCandidatesChanged);
+  }
+
+  @override
+  void dispose() {
+    _handoff.removeListener(_onCandidatesChanged);
+    super.dispose();
+  }
+
+  void _onCandidatesChanged() {
+    if (!mounted || _running) return;
+    setState(() {
+      _results.clear();
+      _status = _handoff.passedNodeTags.isEmpty
+          ? 'No nodes passed all pre-TUN stages.'
+          : '${_handoff.passedNodeTags.length} nodes received from stages 1–5.';
+    });
   }
 
   Future<_TunProbeResult> _measure(String tag) async {
@@ -115,61 +133,84 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   }
 
   Future<void> _run() async {
-    final state = _home.state;
     if (_running) return;
+
+    // Snapshot the handoff once. This prevents a changing upstream list from
+    // adding nodes halfway through the final stage.
+    final handoffRunId = _handoff.runId;
+    final group = _handoff.group;
+    final candidates = _handoff.passedNodeTags;
+    final state = _home.state;
+
+    if (candidates.isEmpty || group == null) {
+      setState(() => _status = 'Waiting: no completed stage 1–5 candidate list.');
+      return;
+    }
     if (!state.tunnelUp) {
       setState(() => _status = 'Start the LXBox VPN first.');
       return;
     }
-    final group = state.selectedGroup;
-    if (group == null || group.isEmpty) {
-      setState(() => _status = 'Select a node group first.');
+    if (state.selectedGroup != group) {
+      setState(() => _status = 'Selected group changed; restart the pipeline.');
       return;
     }
-    final candidates = _shadowsocksNodes.take(2).toList();
-    if (candidates.isEmpty) {
-      setState(() => _status = 'No Shadowsocks nodes in the selected group.');
+
+    // Do not silently substitute nodes from the live group. Every handoff tag
+    // must still exist in the exact group that produced the upstream results.
+    final liveTags = state.nodes.toSet();
+    final invalid = candidates.where((tag) => !liveTags.contains(tag)).toList();
+    if (invalid.isNotEmpty) {
+      setState(() => _status =
+          'Candidate list is stale (${invalid.length} nodes missing). Restart the pipeline.');
       return;
     }
 
     final originalNode = state.activeInGroup;
     setState(() {
       _running = true;
-      _status = 'Testing through the active VPN/TUN route…';
+      _status = 'Starting final VPN/TUN stage for ${candidates.length} passed nodes…';
       _results.clear();
     });
 
     try {
       for (var i = 0; i < candidates.length; i++) {
-        if (!_home.state.tunnelUp) {
-          _status = 'VPN stopped; test aborted.';
+        if (!_home.state.tunnelUp ||
+            _home.state.selectedGroup != group ||
+            _handoff.runId != handoffRunId) {
+          _status = 'VPN/group/pipeline changed; final stage aborted.';
           break;
         }
+
         final tag = candidates[i];
         if (_home.state.activeInGroup != tag) {
           final selected = await _home.switchNode(tag);
           if (!selected || _home.state.activeInGroup != tag) {
-            setState(() {
-              _results.add(_TunProbeResult(
-                tag: tag,
-                bytes: 0,
-                elapsedMs: 0,
-                speedBps: 0,
-                error: 'Node selection not confirmed',
-              ));
-              _status = 'Could not activate node: $tag';
-            });
+            if (mounted) {
+              setState(() {
+                _results.add(_TunProbeResult(
+                  tag: tag,
+                  bytes: 0,
+                  elapsedMs: 0,
+                  speedBps: 0,
+                  error: 'Node selection not confirmed',
+                ));
+                _status = 'Could not activate passed node: $tag';
+              });
+            }
             continue;
           }
         }
+
         if (mounted) {
-          setState(() => _status = 'Testing ${i + 1}/${candidates.length}: $tag');
+          setState(() => _status =
+              'VPN/TUN test ${i + 1}/${candidates.length}: $tag');
         }
         final result = await _measure(tag);
         if (mounted) setState(() => _results.add(result));
       }
     } finally {
-      // Restore the user's original selection; never stop or restart their VPN.
+      // Restore the original user selection only if this is still the same
+      // active VPN and selector group. Never stop/restart the user's VPN.
       if (originalNode != null &&
           _home.state.tunnelUp &&
           _home.state.selectedGroup == group &&
@@ -179,7 +220,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
       if (mounted) {
         setState(() {
           _running = false;
-          _status = 'Test finished. Original node restoration was attempted.';
+          _status = 'Final VPN/TUN stage finished. Upstream stage results were not modified.';
         });
       }
     }
@@ -189,58 +230,67 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
 
   @override
   Widget build(BuildContext context) {
-    final nodes = _shadowsocksNodes;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          'AutoSubHub · Real VPN/TUN test',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Proof of concept: tests up to two Shadowsocks nodes using normal '
-          'HTTPS requests without an explicit proxy. LXBox keeps control of '
-          'the VPN service. The currently selected node is restored afterward.',
-        ),
-        const SizedBox(height: 12),
-        Text('Tunnel: ${_home.state.tunnelUp ? "Connected" : "Disconnected"}'),
-        Text('Selected group: ${_home.state.selectedGroup ?? "—"}'),
-        Text('Shadowsocks nodes in group: ${nodes.length}'),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _running ? null : _run,
-          icon: const Icon(Icons.play_arrow),
-          label: Text(_running ? 'Testing…' : 'Test first 2 SS nodes through TUN'),
-        ),
-        const SizedBox(height: 12),
-        if (_running) const LinearProgressIndicator(),
-        Text(_status),
-        const SizedBox(height: 12),
-        for (final result in _results)
-          Card(
-            child: ListTile(
-              leading: Icon(
-                result.passed ? Icons.check_circle : Icons.error_outline,
-                color: result.passed ? Colors.green : Colors.orange,
-              ),
-              title: Text(result.tag),
-              subtitle: Text(
-                result.error ??
-                    '${result.bytes} bytes · ${result.elapsedMs} ms',
-              ),
-              trailing: Text(
-                result.passed ? _formatSpeed(result.speedBps) : 'Failed',
-              ),
+    return AnimatedBuilder(
+      animation: _handoff,
+      builder: (context, _) {
+        final nodes = _handoff.passedNodeTags;
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              'AutoSubHub · Final VPN/TUN stage',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-          ),
-        const SizedBox(height: 8),
-        Text(
-          'This is a two-node diagnostic PoC only. It does not create or upload '
-          'a receipt and does not change the existing AutoSubHub test stages.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
+            const SizedBox(height: 8),
+            const Text(
+              'This stage accepts only nodes published by the completed '
+              'pre-TUN stages. It does not rescan the subscription or filter '
+              'nodes by protocol. Downloads use ordinary HTTPS without an '
+              'explicit proxy, through the active LXBox VPN/TUN.',
+            ),
+            const SizedBox(height: 12),
+            Text('Tunnel: ${_home.state.tunnelUp ? "Connected" : "Disconnected"}'),
+            Text('Handoff group: ${_handoff.group ?? "—"}'),
+            Text('Passed candidates from stages 1–5: ${nodes.length}'),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _running || nodes.isEmpty ? null : _run,
+              icon: const Icon(Icons.play_arrow),
+              label: Text(_running
+                  ? 'Testing…'
+                  : 'Test ${nodes.length} passed nodes through TUN'),
+            ),
+            const SizedBox(height: 12),
+            if (_running) const LinearProgressIndicator(),
+            Text(_status),
+            const SizedBox(height: 12),
+            for (final result in _results)
+              Card(
+                child: ListTile(
+                  leading: Icon(
+                    result.passed ? Icons.check_circle : Icons.error_outline,
+                    color: result.passed ? Colors.green : Colors.orange,
+                  ),
+                  title: Text(result.tag),
+                  subtitle: Text(
+                    result.error ??
+                        '${result.bytes} bytes · ${result.elapsedMs} ms',
+                  ),
+                  trailing: Text(
+                    result.passed ? _formatSpeed(result.speedBps) : 'Failed',
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              'The stage coordinator must publish the final passed-node list '
+              'through AutoHubProbeHandoff after stage 5. This screen never '
+              'chooses replacement candidates.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      },
     );
   }
 }
