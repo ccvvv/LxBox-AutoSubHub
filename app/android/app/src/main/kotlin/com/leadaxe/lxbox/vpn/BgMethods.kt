@@ -50,6 +50,17 @@ object BgMethods {
             // ───────────── состояние туннеля ─────────────
             // Снимок с меткой порядка — окно ведёт по нему свою копию
             // `TunnelState` и отвечает Dart на `getVpnStatus`.
+            "pathMtuVpnRouteStatus" -> {
+                val active = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    BoxApplication.connectivity.activeNetwork
+                } else null
+                val caps = active?.let { BoxApplication.connectivity.getNetworkCapabilities(it) }
+                mapOf(
+                    "vpn_transport" to (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true),
+                    "vpn_service_live" to (BoxVpnService.live != null),
+                    "active_network_present" to (active != null),
+                )
+            }
             "tunnelSnapshot" -> BgEvents.wireToMap(TunnelState.wire())
             "getTunnelUptimeMs" -> {
                 // §187 — прошедшие мс с реального старта туннеля. Монотонные
