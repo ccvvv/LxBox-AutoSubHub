@@ -27,6 +27,7 @@ class AutoHubTunStageRunner {
     required int handoffRunId,
     required List<String> candidateTags,
     void Function(String tag, int index, int total)? onProgress,
+    void Function(int completed, int passed, int failed, int total)? onStageProgress,
     void Function(Map<String, dynamic> result)? onNodeCompleted,
   }) async {
     final handoff = AutoHubProbeHandoff.instance;
@@ -46,6 +47,21 @@ class AutoHubTunStageRunner {
     }
 
     final results = <Map<String, dynamic>>[];
+    var completed = 0;
+    var passed = 0;
+    var failed = 0;
+    onStageProgress?.call(0, 0, 0, candidates.length);
+    void record(Map<String, dynamic> result) {
+      results.add(result);
+      completed++;
+      if (result['passed_tun'] == true) {
+        passed++;
+      } else {
+        failed++;
+      }
+      onNodeCompleted?.call(result);
+      onStageProgress?.call(completed, passed, failed, candidates.length);
+    }
     for (var i = 0; i < candidates.length; i++) {
       final tag = candidates[i];
       onProgress?.call(tag, i + 1, candidates.length);
@@ -57,8 +73,7 @@ class AutoHubTunStageRunner {
         final selected = await home.switchNode(tag);
         if (!selected || home.state.activeInGroup != tag) {
           final result = _failure(tag, 'Node selection not confirmed');
-          results.add(result);
-          onNodeCompleted?.call(result);
+          record(result);
           continue;
         }
       }
@@ -76,8 +91,7 @@ class AutoHubTunStageRunner {
         await _egressVerifier.verifySelectedEgress(tag);
       } catch (error) {
         final result = _failure(tag, 'TUN egress attribution failed: $error');
-        results.add(result);
-        onNodeCompleted?.call(result);
+        record(result);
         continue;
       }
 
@@ -107,8 +121,7 @@ class AutoHubTunStageRunner {
           elapsedMs: result['elapsed_ms'] as int? ?? 0,
         );
       }
-      results.add(result);
-      onNodeCompleted?.call(result);
+      record(result);
     }
     return results;
   }
