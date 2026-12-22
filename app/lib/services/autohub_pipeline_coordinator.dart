@@ -8,11 +8,11 @@ import 'autohub_probe_handoff.dart';
 import 'autohub_proxy_download_tester.dart';
 import 'autohub_tcp_gate.dart';
 
-/// Batch-gated local-only AutoSubHub stages 1–5.
+/// Batch-gated local-only AutoSubHub stages 1–6.
 ///
 /// Every node completes TCP preflight before any survivor enters Sing-box;
 /// each later stage receives only the nodes that passed the previous stage.
-/// This is intentionally a stage barrier, not a per-node full pipeline.
+/// Each 1000-node batch also awaits its real VPN/TUN stage before the next batch.
 class AutoHubPipelineCoordinator {
   AutoHubPipelineCoordinator({required HomeController home});
 
@@ -98,7 +98,7 @@ class AutoHubPipelineCoordinator {
           .toList(growable: false);
 
       // Process candidates in groups of at most 1000. Each group completes
-      // all five pre-TUN gates before the next group begins. The final group
+      // all five pre-TUN gates and awaited VPN/TUN stage before the next group begins. The final group
       // may contain any positive number of nodes below 1000.
       const batchSize = 1000;
       final batchTotal = (nodes.length + batchSize - 1) ~/ batchSize;
