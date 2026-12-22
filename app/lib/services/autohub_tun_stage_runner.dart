@@ -118,8 +118,7 @@ class AutoHubTunStageRunner {
         throw StateError('The Stage 6 probe core stopped during the worker batch.');
       }
       return [
-        for (final result in results)
-          if (result != null) result,
+        for (final result in results) ?result,
       ];
   
   
