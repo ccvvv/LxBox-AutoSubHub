@@ -2749,19 +2749,14 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     await _hydrateEnabledEntries();
     if (stale) throw const StaleSceneOwnerError();
 
-    final originals = Map<NodeSpec, NodeSpec>.identity();
     final lists = <ServerList>[];
     for (final entry in _entries) {
       final list = entry.list;
-      if (list is SubscriptionServers && list.groupDefaults.isNotEmpty) {
-        final applied = list.withGroupDefaultsApplied();
-        for (var i = 0; i < list.nodes.length; i++) {
-          originals[applied.nodes[i]] = list.nodes[i];
-        }
-        lists.add(applied);
-      } else {
-        lists.add(list);
-      }
+      lists.add(
+        list is SubscriptionServers && list.groupDefaults.isNotEmpty
+            ? list.withGroupDefaultsApplied()
+            : list,
+      );
     }
     // Candidate lists are appended only to this local build snapshot. They are
     // never inserted into _entries and therefore cannot be persisted as user
