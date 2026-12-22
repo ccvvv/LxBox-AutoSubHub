@@ -297,15 +297,16 @@ class AutoHubTunStageRunner {
     try {
       return await operation;
     } catch (error) {
-      if (!timedOut) rethrow;
       if (firstByteSeen && stopwatch.isRunning) stopwatch.stop();
       final elapsed = firstByteSeen
           ? stopwatch.elapsedMilliseconds.clamp(1, 1 << 31).toInt()
           : 0;
+      final reason = timedOut
+          ? '10-second hard timeout after the first payload byte'
+          : 'Download stream error: $error';
       return _failure(
         tag,
-        '10-second hard timeout after the first payload byte; '
-            'downloaded $bytes / $_downloadBytes bytes.',
+        '$reason; downloaded $bytes / $_downloadBytes bytes.',
         elapsedMs: elapsed,
         bytes: bytes,
         speedBps: elapsed > 0 ? (bytes * 1000) ~/ elapsed : 0,
