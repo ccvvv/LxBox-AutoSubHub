@@ -116,19 +116,19 @@ class AutoHubPhoneReceiptBuilder {
             'passed': result['tcp_passed'] == true,
           },
           'singbox_proxy': {
-            'status': result['proxy_passed'] == true ? 'passed' : 'failed',
+            'status': _gateStatus(result, 'proxy_passed', 'singbox_proxy'),
             'passed': result['proxy_passed'] == true,
           },
           'applications': {
-            'status': result['applications_passed'] == true ? 'passed' : 'failed',
+            'status': _gateStatus(result, 'applications_passed', 'applications'),
             'passed': result['applications_passed'] == true,
           },
           'streaming': {
-            'status': result['streaming_passed'] == true ? 'passed' : 'failed',
+            'status': _gateStatus(result, 'streaming_passed', 'streaming'),
             'passed': result['streaming_passed'] == true,
           },
           'proxy_download': {
-            'status': result['download_passed'] == true ? 'passed' : 'failed',
+            'status': _gateStatus(result, 'download_passed', 'proxy_download'),
             'passed': result['download_passed'] == true,
             'speed_bps': _int(result['speed_bps']),
             'downloaded_bytes': _int(result['bytes']),
@@ -145,7 +145,9 @@ class AutoHubPhoneReceiptBuilder {
           },
         },
         'download_check': {
-          'status': stage6Passed ? 'passed' : 'failed',
+          'status': stage6Passed
+              ? 'passed'
+              : (result['stage6_status'] == 'not_run' ? 'not_run' : 'failed'),
           'endpoint': downloadUrl,
           'downloaded_bytes': stage6Bytes,
           'expected_download_bytes': downloadProbeBytes,
@@ -228,6 +230,15 @@ class AutoHubPhoneReceiptBuilder {
         },
         'detail': reason,
       };
+
+  String _gateStatus(
+    Map<String, dynamic> result,
+    String passedKey,
+    String stageName,
+  ) {
+    if (result[passedKey] == true) return 'passed';
+    return result['stage'] == stageName ? 'failed' : 'not_run';
+  }
 
   int _int(Object? value) => value is num ? value.toInt() : 0;
 }
