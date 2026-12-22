@@ -98,7 +98,8 @@ class AutoHubCandidateConfigBuilder {
     final probeConfigJson = jsonEncode(decoded);
 
     return AutoHubCandidateConfig(
-      configJson: probeConfigJson,
+      configJson: built.configJson,
+      probeConfigJson: probeConfigJson,
       candidateTags: candidateTags,
       sourceNodeCounts: Map.unmodifiable(sourceNodeCounts),
       configMarker: candidateTags.first,
@@ -109,12 +110,14 @@ class AutoHubCandidateConfigBuilder {
 class AutoHubCandidateConfig {
   const AutoHubCandidateConfig({
     required this.configJson,
+    required this.probeConfigJson,
     required this.candidateTags,
     required this.sourceNodeCounts,
     required this.configMarker,
   });
 
   final String configJson;
+  final String probeConfigJson;
   final List<String> candidateTags;
   final Map<String, int> sourceNodeCounts;
   final String configMarker;
