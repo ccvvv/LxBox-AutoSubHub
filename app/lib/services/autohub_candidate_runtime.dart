@@ -123,6 +123,47 @@ class AutoHubCandidateRuntime {
       availableGroups = groups?.map((entry) => entry.tag).toSet() ?? {};
       if (home.state.tunnelUp &&
           built.tunWorkerSelectorTags.every(availableGroups.contains)) {
+        // Reloading the live config must not leave the visible VPN selector on
+        // a different member. Worker selectors are hidden groups; restore the
+        // user's original group/member once, before any worker starts.
+        if (tunnelWasUp && group != null) {
+          if (!availableGroups.contains(group)) {
+            await restore();
+            throw StateError('The candidate config did not retain the original VPN group.');
+          }
+          if (home.state.selectedGroup != group) {
+            home.setSelectedGroup(group);
+          }
+          if (originalNode != null) {
+            var originalGroupState = await _probeChannel.getGroup(group);
+            if (originalGroupState?.selected != originalNode) {
+              final restored = await _probeChannel.selectOutbound(group, originalNode);
+              if (!restored) {
+                await restore();
+                throw StateError('Could not preserve the original visible VPN node.');
+              }
+              originalGroupState = await _probeChannel.getGroup(group);
+              if (originalGroupState?.selected != originalNode) {
+                await restore();
+                throw StateError('The original VPN node selection was not confirmed after reload.');
+              }
+            }
+            final stateDeadline = DateTime.now().add(const Duration(seconds: 5));
+            while (DateTime.now().isBefore(stateDeadline) &&
+                (home.state.selectedGroup != group ||
+                    home.state.activeInGroup != originalNode)) {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+            }
+            if (home.state.selectedGroup != group ||
+                home.state.activeInGroup != originalNode) {
+              final synced = await home.selectInGroup(group, originalNode);
+              if (!synced || home.state.activeInGroup != originalNode) {
+                await restore();
+                throw StateError('The original VPN node could not be synchronized back to the visible selector.');
+              }
+            }
+          }
+        }
         return built.candidateTags;
       }
       await Future<void>.delayed(const Duration(milliseconds: 250));
