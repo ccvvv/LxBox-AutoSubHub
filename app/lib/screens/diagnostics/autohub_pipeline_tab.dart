@@ -28,6 +28,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   late final AutoHubPipelineCoordinator _coordinator =
       AutoHubPipelineCoordinator(home: widget.homeController);
   List<Map<String, dynamic>> _results = [];
+  final List<Map<String, dynamic>> _liveResults = [];
   bool _running = false;
   String _status = getLocalText.s("Ready");
   String _activeTag = '';
@@ -113,6 +114,11 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       _running = true;
       _status = getLocalText.s("Starting stages 1–5…");
       _results = [];
+      _liveResults.clear();
+      _index = 0;
+      _total = 0;
+      _activeTag = '';
+      _activeStage = 'tcp';
     });
     try {
       if (_selectedSourceIds.isEmpty) {
@@ -127,6 +133,10 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         nodeTags: probe.tags,
         probeRunId: probe.runId,
         configJson: probe.configJson,
+        onNodeCompleted: (result) {
+          if (!mounted) return;
+          setState(() => _liveResults.insert(0, result));
+        },
         onProgress: (tag, stage, index, total) {
           if (!mounted) return;
           setState(() {
@@ -167,6 +177,19 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
     }
   }
 
+  Widget _buildStageProgress() {
+    const stages = <String>['tcp', 'singbox_proxy', 'applications', 'streaming', 'proxy_download'];
+    const labels = <String>['TCP', 'Sing-box', 'Apps', 'Streaming', 'Download'];
+    final active = stages.indexOf(_activeStage);
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (var i = 0; i < stages.length; i++)
+        Chip(
+          avatar: Icon(i < active ? Icons.check_circle : i == active ? Icons.play_circle : Icons.circle_outlined, size: 16),
+          label: Text(labels[i]),
+          visualDensity: VisualDensity.compact,
+        ),
+    ]);
+  }
   String _speed(Object? value) {
     final bps = value is num ? value.toDouble() : 0.0;
     return bps <= 0 ? '—' : '${(bps / 1000).toStringAsFixed(1)} KB/s';
@@ -266,11 +289,28 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           ),
         ],
         if (_running) ...[
-          const SizedBox(height: 10),
-          LinearProgressIndicator(
-            value: _total == 0 ? null : _index / _total,
-          ),
-          Text(getLocalText.s("%s · %s", _activeStage, _activeTag)),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: Text(getLocalText.s("Node %d / %d", _index, _total))),
+            Text(getLocalText.s("%d%%", _total == 0 ? 0 : (_index * 100 ~/ _total))),
+          ]),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(value: _total == 0 ? null : _index / _total),
+          const SizedBox(height: 8),
+          _buildStageProgress(),
+          const SizedBox(height: 8),
+          Text(getLocalText.s("Currently testing: %s · %s", _activeStage, _activeTag)),
+          if (_liveResults.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(getLocalText.s("Completed nodes: %d", _liveResults.length), style: Theme.of(context).textTheme.titleSmall),
+            for (final result in _liveResults.take(8))
+              ListTile(dense: true, visualDensity: VisualDensity.compact,
+                leading: Icon(result['passed_pre_tun'] == true ? Icons.check_circle_outline : Icons.error_outline),
+                title: Text('${result['tag'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${result['stage'] ?? ''} · ${result['detail'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: Text(_speed(result['speed_bps'])),
+              ),
+          ],
         ],
         const SizedBox(height: 8),
         Text(_status),
