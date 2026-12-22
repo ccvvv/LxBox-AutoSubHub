@@ -652,6 +652,7 @@ class BoxService(
     /// экземпляр раньше, чем уничтожила этот, состояние уже принадлежит новому.
     fun onDestroy(current: Boolean = true) {
         Log.d(TAG, "[vpn] onDestroy status=${status.name} receiverRegistered=$receiverRegistered current=$current")
+        if (current) ConfigManager.clearTemporaryOnServiceDestroy()
         destroyed = true
         serviceScope.cancel()
         if (receiverRegistered) {
