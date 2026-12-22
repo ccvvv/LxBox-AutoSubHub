@@ -165,17 +165,17 @@ class AutoHubPipelineCoordinator {
     final runId = ++_nextRunId;
     _handoff.beginRun(runId);
     final verdicts = <AutoHubPreTunVerdict>[];
-    final decodedConfig = jsonDecode(configJson);
-    final outboundByTag = <String, Map<String, dynamic>>{};
-    if (decodedConfig is Map && decodedConfig['outbounds'] is List) {
-      for (final raw in decodedConfig['outbounds'] as List) {
-        if (raw is Map && raw['tag'] != null) {
-          outboundByTag[raw['tag'].toString()] = Map<String, dynamic>.from(raw);
-        }
-      }
-    }
     final results = <Map<String, dynamic>>[];
     try {
+      final decodedConfig = jsonDecode(configJson);
+      final outboundByTag = <String, Map<String, dynamic>>{};
+      if (decodedConfig is Map && decodedConfig['outbounds'] is List) {
+        for (final raw in decodedConfig['outbounds'] as List) {
+          if (raw is Map && raw['tag'] != null) {
+            outboundByTag[raw['tag'].toString()] = Map<String, dynamic>.from(raw);
+          }
+        }
+      }
       for (var index = 0; index < uniqueTags.length; index++) {
         final tag = uniqueTags[index];
         final tested = await _testNode(
