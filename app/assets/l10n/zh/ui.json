@@ -8425,5 +8425,122 @@
   },
   "Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and proxy route until its current download finishes.": {
     "value": "第六阶段只使用第一至第五阶段完成后移交的节点。每个工作线程在当前下载完成前始终使用自己的选择器和代理路由。"
+  },
+  "Fetching and verifying the official AutoSubHub candidate snapshot…": {
+    "value": "正在获取并验证 AutoSubHub 官方候选快照…"
+  },
+  "Verified official snapshot: %d candidates · %d LxBox-compatible · %d unsupported.": {
+    "value": "官方快照已验证：%d 个候选 · %d 个 LxBox 可用 · %d 个不支持。"
+  },
+  "Official candidate fetch failed: %s": {
+    "value": "获取官方候选失败：%s"
+  },
+  "Test official AutoSubHub candidate pool": {
+    "value": "测试 AutoSubHub 官方候选池"
+  },
+  "Verifying official candidate feed…": {
+    "value": "正在验证官方候选源…"
+  },
+  "Verified snapshot %s · %d candidates · %d exported · %d unsupported. Only this official run can generate an AutoSubHub receipt.": {
+    "value": "已验证快照 %s · %d 个候选 · %d 个已导出 · %d 个不支持。只有本次官方测试可以生成 AutoSubHub 回执。"
+  },
+  "Generate local AutoSubHub receipt": {
+    "value": "生成本地 AutoSubHub 回执"
+  },
+  "Local receipt: %s · upload: %s · backend consumption: %s": {
+    "value": "本地回执：%s · 上传：%s · 后端消费：%s"
+  },
+  "No local receipt is available to upload.": {
+    "value": "没有可上传的本地回执。"
+  },
+  "Uploading receipt bundle to AutoSubHub…": {
+    "value": "正在向 AutoSubHub 上传回执包…"
+  },
+  "Upload verified: %d files read back from GitHub commit %s. Waiting for backend consumption.": {
+    "value": "上传已验证：已从 GitHub 提交 %s 读回并核对 %d 个文件。等待后端消费。"
+  },
+  "Upload failed; the complete local receipt is retained for retry: %s": {
+    "value": "上传失败；完整本地回执已保留，可重试：%s"
+  },
+  "Checking backend receipt consumption…": {
+    "value": "正在检查后端是否已消费回执…"
+  },
+  "Backend consumed this receipt. Workflow run: %s": {
+    "value": "后端已消费此回执。工作流运行：%s"
+  },
+  "The upload is verified, but the backend has not confirmed consumption yet.": {
+    "value": "上传已验证，但后端尚未确认消费。"
+  },
+  "Could not check backend consumption: %s": {
+    "value": "无法检查后端消费状态：%s"
+  },
+  "A completed official AutoSubHub six-stage run is required before generating a receipt.": {
+    "value": "必须先完成 AutoSubHub 官方六阶段测试，才能生成回执。"
+  },
+  "Receipt saved locally: %d candidates · %d passed · %d failed · %d unsupported. Upload is still pending.": {
+    "value": "回执已保存到本地：%d 个候选 · %d 个通过 · %d 个失败 · %d 个不支持。尚未上传。"
+  },
+  "Receipt generation failed: %s": {
+    "value": "生成回执失败：%s"
+  },
+  "Upload saved receipt": {
+    "value": "上传已保存的回执"
+  },
+  "Uploading receipt…": {
+    "value": "正在上传回执…"
+  },
+  "Check backend consumption": {
+    "value": "检查后端消费状态"
+  },
+  "Checking backend…": {
+    "value": "正在检查后端…"
+  },
+  "AutoSubHub phone receipt": {
+    "value": "AutoSubHub 手机回执"
+  },
+  "A fine-grained GitHub token is used only when you manually upload a generated phone receipt. Grant access to the ccvvv/AutoSubHub repository with Contents: Read and write. No SSH key is needed.": {
+    "value": "仅在你手动上传已生成的手机回执时使用 GitHub Fine-grained Token。只需授予 ccvvv/AutoSubHub 仓库 Contents：Read and write 权限，不需要 SSH 密钥。"
+  },
+  "GitHub fine-grained token": {
+    "value": "GitHub Fine-grained Token"
+  },
+  "Save token securely": {
+    "value": "安全保存 Token"
+  },
+  "A GitHub token is stored securely on this device.": {
+    "value": "GitHub Token 已安全保存在此设备。"
+  },
+  "No GitHub token is configured.": {
+    "value": "尚未配置 GitHub Token。"
+  },
+  "Saving token securely…": {
+    "value": "正在安全保存 Token…"
+  },
+  "Token saved in secure storage.": {
+    "value": "Token 已保存到安全存储。"
+  },
+  "Removing stored token…": {
+    "value": "正在删除已保存的 Token…"
+  },
+  "Stored GitHub token removed from this device.": {
+    "value": "已从此设备删除保存的 GitHub Token。"
+  },
+  "Secure storage error: %s": {
+    "value": "安全存储错误：%s"
+  },
+  "Token was not saved: %s": {
+    "value": "Token 未保存：%s"
+  },
+  "Could not remove token: %s": {
+    "value": "无法删除 Token：%s"
+  },
+  "Storage: encrypted secure storage backed by Android Keystore. The token is not written to ordinary app preferences, receipt files, source code, or logs.": {
+    "value": "存储方式：使用 Android Keystore 支持的加密安全存储。Token 不会写入普通应用偏好设置、回执文件、源代码或日志。"
+  },
+  "Remote upload uses one GitHub commit containing receipts/latest.json, receipts/candidate.yaml, and receipts/manifest.json. The app reads all three files back before marking the upload as successful.": {
+    "value": "远程上传会通过一次 GitHub 提交同时写入 receipts/latest.json、receipts/candidate.yaml 和 receipts/manifest.json。应用读回并核对全部三个文件后，才会标记上传成功。"
+  },
+  "AutoSubHub": {
+    "value": "AutoSubHub"
   }
 }
