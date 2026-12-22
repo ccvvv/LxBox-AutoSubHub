@@ -273,7 +273,7 @@ class AutoHubPipelineCoordinator {
               // A node-level failure must not prevent the rest of this stage.
               node.fail(
                 stage,
-                'exception:' + error.runtimeType.toString() + ': ' + error.toString(),
+                'exception:${error.runtimeType}: $error',
               );
             }
           }(),
