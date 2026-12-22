@@ -113,7 +113,7 @@ class _AutoHubReceiptSettingsTabState extends State<AutoHubReceiptSettingsTab> {
           decoration: InputDecoration(
             border: const OutlineInputBorder(),
             labelText: getLocalText.s("GitHub fine-grained token"),
-            hintText: "github_pat_…",
+            hintText: getLocalText.s("github_pat_…"),
           ),
         ),
         const SizedBox(height: 8),
