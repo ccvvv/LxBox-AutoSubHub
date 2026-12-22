@@ -227,7 +227,7 @@ class AutoHubPipelineCoordinator {
               );
             }
           },
-        )
+        );
         // Publish this batch temporarily so the real VPN/TUN runner can
         // consume only its own pre-TUN survivors. The callback is awaited:
         // the next 1000-node batch cannot start until Stage 6 has finished.
