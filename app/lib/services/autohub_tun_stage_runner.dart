@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'autohub_candidate_runtime.dart';
+import '../vpn/cc_channel.dart';
 import 'autohub_probe_handoff.dart';
 
 /// Stage 6 downloads through independent worker-owned loopback proxy inbounds.
@@ -151,11 +152,15 @@ class AutoHubTunStageRunner {
 
       // Both checks use this worker's private inbound. Matching IPs before and
       // after the transfer prove that the worker's route did not drift.
+      final expectedEgress = await _readOutboundEgressIp(tag, runId);
       final egressBefore = await _readEgressIp(client);
+      if (egressBefore != expectedEgress) {
+        return _failure(tag, 'Worker proxy egress does not match the selected outbound.');
+      }
       final download = await _download(client, tag, onProgress);
       if (download['passed_tun'] != true) return download;
       final egressAfter = await _readEgressIp(client);
-      if (egressBefore != egressAfter) {
+      if (egressAfter != expectedEgress || egressBefore != egressAfter) {
         return _failure(
           tag,
           'Worker egress changed during download; result discarded.',
@@ -171,6 +176,31 @@ class AutoHubTunStageRunner {
     }
   }
 
+  Future<String> _readOutboundEgressIp(String tag, int runId) async {
+    final result = await CcChannel.instance.probeGetUrl(
+      tag,
+      runId: runId,
+      link: _egressUrl,
+      timeoutMs: _egressDeadline.inMilliseconds,
+      maxBytes: 1024,
+      userAgent: 'LXBox-AutoSubHub-Worker-Attribution/1',
+    );
+    if (!result.ok || result.status != HttpStatus.ok || result.truncated) {
+      throw StateError('Selected outbound egress lookup failed: HTTP ${result.status} ${result.error}');
+    }
+    return _parseEgressIp(result.content);
+  }
+
+  String _parseEgressIp(String body) {
+    final decoded = jsonDecode(body);
+    final rawIp = decoded is Map ? decoded['ip']?.toString() : null;
+    final ip = rawIp == null ? null : InternetAddress.tryParse(rawIp.trim());
+    if (ip == null || ip.isLoopback || ip.isUnspecified) {
+      throw StateError('Egress lookup returned an invalid IP.');
+    }
+    return ip.address;
+  }
+
   Future<String> _readEgressIp(HttpClient client) async {
     final request = await client.getUrl(Uri.parse(_egressUrl))
         .timeout(_egressDeadline);
@@ -184,13 +214,7 @@ class AutoHubTunStageRunner {
       throw StateError('Worker egress check returned HTTP ${response.statusCode}.');
     }
     final body = await utf8.decoder.bind(response).join().timeout(_egressDeadline);
-    final decoded = jsonDecode(body);
-    final rawIp = decoded is Map ? decoded['ip']?.toString() : null;
-    final ip = rawIp == null ? null : InternetAddress.tryParse(rawIp.trim());
-    if (ip == null || ip.isLoopback || ip.isUnspecified) {
-      throw StateError('Worker egress check returned an invalid IP.');
-    }
-    return ip.address;
+    return _parseEgressIp(body);
   }
 
   Future<Map<String, dynamic>> _download(
