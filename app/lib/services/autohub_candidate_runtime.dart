@@ -71,12 +71,13 @@ class AutoHubCandidateRuntime {
     if (group == null || group.isEmpty) {
       throw StateError('Select a VPN group before Stage 6.');
     }
-    _home = home;
-    _originalGroup = group;
-    _originalNode = home.state.activeInGroup;
+    final originalNode = home.state.activeInGroup;
     final sessionId = 'autohub-tun-' + DateTime.now().microsecondsSinceEpoch.toString();
     await _session.install(sessionId: sessionId, config: built.configJson,
         liveMarker: built.configMarker);
+    _home = home;
+    _originalGroup = group;
+    _originalNode = originalNode;
     final deadline = DateTime.now().add(const Duration(seconds: 20));
     while (DateTime.now().isBefore(deadline) &&
         !built.candidateTags.any(home.state.nodes.contains)) {
