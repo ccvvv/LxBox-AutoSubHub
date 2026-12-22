@@ -27,6 +27,7 @@ class AutoHubTemporaryConfigSession {
   bool _installed = false;
 
   bool get isInstalled => _installed;
+  bool get hasSession => _sessionId != null;
 
   /// Install [config] in :bg memory and wait until the live core reports
   /// [liveMarker]. The marker should be a unique candidate group/outbound tag.
