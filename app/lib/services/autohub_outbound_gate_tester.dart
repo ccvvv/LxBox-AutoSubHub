@@ -48,19 +48,16 @@ class AutoHubOutboundGateTester {
     'x': {'x.com', 'twitter.com'},
   };
 
-  Future<AutoHubGateResult> testSingBoxProxy(String tag) async {
-    final trace = await _channel.connectionTestOnce(
+  Future<AutoHubGateResult> testSingBoxProxy(String tag, {required int runId}) async {
+    final result = await _channel.probeGetUrl(
+      tag,
+      runId: runId,
       link: 'https://www.google.com/generate_204',
-      tag: tag,
-      depth: ConnectionTestDepth.http,
+      timeoutMs: _timeout.inMilliseconds,
+      maxBytes: 1024,
       userAgent: 'AutoSubHub-SingBox-Probe/1.0',
-      timeout: _timeout,
     );
-    final result = trace.result;
-    final passed = trace.transportError.isEmpty &&
-        result != null &&
-        result.error.isEmpty &&
-        result.httpStatus == 204;
+    final passed = result.error.isEmpty && result.status == 204;
     return AutoHubGateResult(
       stage: 'singbox_proxy',
       passed: passed,
@@ -73,20 +70,18 @@ class AutoHubOutboundGateTester {
           status: passed ? 'passed' : 'failed',
           httpStatus: result?.httpStatus ?? 0,
           elapsedMs: result?.elapsedMs ?? 0,
-          detail: trace.transportError.isNotEmpty
-              ? trace.transportError
-              : result?.error ?? (result == null ? 'missing_result' : ''),
+          detail: result.error,
         ),
       ],
     );
   }
 
   /// NewApp rule: at least 3 of 9 sites must pass; stop as soon as 3 pass.
-  Future<AutoHubGateResult> testApplications(String tag) async {
+  Future<AutoHubGateResult> testApplications(String tag, {required int runId}) async {
     final results = <AutoHubSiteResult>[];
     var passed = 0;
     for (final entry in applicationUrls.entries) {
-      final result = await _getSite(tag, entry.key, entry.value);
+      final result = await _getSite(tag, entry.key, entry.value, runId: runId);
       results.add(result);
       if (result.status == 'passed') passed++;
       if (passed >= 3) break;
@@ -101,12 +96,12 @@ class AutoHubOutboundGateTester {
   }
 
   /// NewApp rule: at least one explicit streaming unlock verdict; stop at 1.
-  Future<AutoHubGateResult> testStreaming(String tag) async {
+  Future<AutoHubGateResult> testStreaming(String tag, {required int runId}) async {
     final results = <AutoHubSiteResult>[];
     var confirmed = 0;
     for (final entry in streamingUrls.entries) {
       final result = await _getSite(tag, entry.key, entry.value,
-          streaming: true);
+          runId: runId, streaming: true);
       results.add(result);
       if (result.status == 'yes') confirmed++;
       if (confirmed >= 1) break;
@@ -124,6 +119,7 @@ class AutoHubOutboundGateTester {
     String tag,
     String name,
     String url, {
+    required int runId,
     bool streaming = false,
   }) async {
     final started = DateTime.now();
@@ -131,8 +127,9 @@ class AutoHubOutboundGateTester {
       // The kernel URL probe follows redirects and returns their chain plus
       // the bounded response body. A 1 MiB cap is enough for the 1 KiB app
       // sample and the bounded streaming classifiers.
-      final result = await _channel.getUrlViaOutbound(
+      final result = await _channel.probeGetUrl(
         tag,
+        runId: runId,
         link: url,
         timeoutMs: _timeout.inMilliseconds,
         maxBytes: streaming
