@@ -23,8 +23,10 @@ class AutoHubCandidateConfigBuilder {
   final AutoHubSubscriptionSourceRepository _repository;
 
   static const int maxStage6Workers = 10;
-  static const int stage6SourcePortBase = 20000;
-  static const int stage6SourcePortsPerWorker = 1024;
+  // Keep all worker ranges below Android/Linux's usual ephemeral range
+  // (32768+) and above LxBox's common local proxy inbound ports.
+  static const int stage6SourcePortBase = 2768;
+  static const int stage6SourcePortsPerWorker = 3000;
 
   Future<AutoHubCandidateConfig> build({
     required List<String> sourceIds,
