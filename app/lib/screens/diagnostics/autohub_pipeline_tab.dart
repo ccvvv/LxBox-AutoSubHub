@@ -10,6 +10,7 @@ import '../../services/autohub_canonical_candidate_repository.dart';
 import '../../services/autohub_receipt_builder.dart';
 import '../../services/autohub_receipt_repository.dart';
 import '../../services/autohub_receipt_uploader.dart';
+import '../../services/autohub_receipt_consumer_checker.dart';
 import '../../services/autohub_probe_handoff.dart';
 import '../../services/autohub_tun_stage_runner.dart';
 import '../../services/l10n/locale_controller.dart';
@@ -41,6 +42,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   final AutoHubReceiptRepository _receiptRepository = AutoHubReceiptRepository();
   AutoHubSavedReceipt? _savedReceipt;
   bool _uploadingReceipt = false;
+  bool _checkingConsumption = false;
   bool _running = false;
   bool _canonicalFeedLoading = false;
   AutoHubCanonicalCandidateSnapshot? _lastCanonicalSnapshot;
@@ -116,6 +118,49 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         _results = saved;
         _savedReceipt = receipt;
       });
+    }
+  }
+
+  Future<void> _checkReceiptConsumption() async {
+    if (_checkingConsumption) return;
+    final receipt = _savedReceipt ?? await _receiptRepository.loadLatest();
+    if (receipt == null || receipt.uploadStatus != 'uploaded') return;
+    setState(() {
+      _checkingConsumption = true;
+      _status = getLocalText.s("Checking backend receipt consumption…");
+    });
+    try {
+      final result = await AutoHubReceiptConsumerChecker().check(receipt);
+      if (result.consumed) {
+        await _receiptRepository.markConsumed(
+          receipt.id,
+          processedAt: result.processedAt ??
+              DateTime.now().toUtc().toIso8601String(),
+        );
+      }
+      final refreshed = await _receiptRepository.loadLatest();
+      if (mounted) {
+        setState(() {
+          _savedReceipt = refreshed;
+          _status = result.consumed
+              ? getLocalText.s(
+                  "Backend consumed this receipt. Workflow run: %s",
+                  result.workflowRunId ?? "—",
+                )
+              : getLocalText.s(
+                  "The upload is verified, but the backend has not confirmed consumption yet.",
+                );
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _status = getLocalText.s(
+          "Could not check backend consumption: %s",
+          error,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _checkingConsumption = false);
     }
   }
 
@@ -539,6 +584,19 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
               label: Text(_uploadingReceipt
                   ? getLocalText.s("Uploading receipt…")
                   : getLocalText.s("Upload saved receipt")),
+            ),
+          ),
+        if (_savedReceipt != null &&
+            _savedReceipt!.uploadStatus == 'uploaded' &&
+            _savedReceipt!.consumerStatus != 'consumed')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton.icon(
+              onPressed: _checkingConsumption ? null : _checkReceiptConsumption,
+              icon: const Icon(Icons.sync),
+              label: Text(_checkingConsumption
+                  ? getLocalText.s("Checking backend…")
+                  : getLocalText.s("Check backend consumption")),
             ),
           ),
         const SizedBox(height: 16),
