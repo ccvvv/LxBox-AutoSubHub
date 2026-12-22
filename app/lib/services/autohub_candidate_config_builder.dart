@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../controllers/subscription_controller.dart';
 import '../models/server_list.dart';
@@ -7,9 +8,10 @@ import 'autohub_subscription_source_repository.dart';
 
 /// Builds a diagnostic-only sing-box config from selected external sources.
 ///
-/// The normal SubscriptionController builder is reused, but candidate
-/// UserServer containers are passed only to buildProbeConfig(). They are
-/// never inserted into the user's persisted subscription entries.
+/// Candidate nodes remain isolated from the user's persisted subscriptions.
+/// The probe config adds one independent selector and loopback mixed inbound
+/// per Stage 6 worker; inbound-specific route rules prevent cross-worker
+/// selector interference.
 class AutoHubCandidateConfigBuilder {
   AutoHubCandidateConfigBuilder({
     required SubscriptionController subscriptions,
@@ -19,6 +21,8 @@ class AutoHubCandidateConfigBuilder {
 
   final SubscriptionController _subscriptions;
   final AutoHubSubscriptionSourceRepository _repository;
+
+  static const int maxStage6Workers = 10;
 
   Future<AutoHubCandidateConfig> build({
     required List<String> sourceIds,
@@ -54,8 +58,6 @@ class AutoHubCandidateConfigBuilder {
         continue;
       }
 
-      // A per-source prefix prevents same-named nodes from different sources
-      // collapsing into one outbound tag during the temporary build.
       final prefix = 'ah_${sourceId.substring(0, sourceId.length < 12 ? sourceId.length : 12)}_';
       prefixes.add(prefix);
       sourceNodeCounts[sourceId] = nodes.length;
@@ -92,18 +94,104 @@ class AutoHubCandidateConfigBuilder {
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Probe config is not a JSON object.');
     }
-    // The independent ProbeSession deliberately has no TUN platform. Remove
-    // all inbound listeners so libbox cannot request an Android VPN interface.
-    decoded.remove('inbounds');
-    final probeConfigJson = jsonEncode(decoded);
+
+    final workerCount = candidateTags.length.clamp(1, maxStage6Workers).toInt();
+    final ports = await _allocateLoopbackPorts(workerCount);
+    final outbounds = decoded['outbounds'];
+    if (outbounds is! List) {
+      throw const FormatException('Probe config has no outbound list.');
+    }
+    final existingOutboundTags = outbounds
+        .whereType<Map>()
+        .map((outbound) => outbound['tag']?.toString() ?? '')
+        .where((tag) => tag.isNotEmpty)
+        .toSet();
+    final existingInboundTags = (decoded['inbounds'] is List
+            ? decoded['inbounds'] as List
+            : const <dynamic>[])
+        .whereType<Map>()
+        .map((inbound) => inbound['tag']?.toString() ?? '')
+        .where((tag) => tag.isNotEmpty)
+        .toSet();
+
+    final selectorTags = <String>[];
+    final inboundTags = <String>[];
+    final workerInbounds = <Map<String, dynamic>>[];
+    final workerRules = <Map<String, dynamic>>[];
+    for (var worker = 0; worker < workerCount; worker++) {
+      final selectorTag = _uniqueTag('ah_stage6_selector_$worker', existingOutboundTags);
+      final inboundTag = _uniqueTag('ah_stage6_inbound_$worker', existingInboundTags);
+      selectorTags.add(selectorTag);
+      inboundTags.add(inboundTag);
+      outbounds.add({
+        'type': 'selector',
+        'tag': selectorTag,
+        'outbounds': candidateTags,
+        'default': candidateTags.first,
+      });
+      workerInbounds.add({
+        'type': 'mixed',
+        'tag': inboundTag,
+        'listen': '127.0.0.1',
+        'listen_port': ports[worker],
+      });
+      workerRules.add({
+        'inbound': [inboundTag],
+        'outbound': selectorTag,
+      });
+    }
+
+    final route = decoded['route'];
+    if (route is! Map<String, dynamic>) {
+      throw const FormatException('Probe config has no route object.');
+    }
+    final rules = route['rules'];
+    if (rules is! List) {
+      throw const FormatException('Probe config has no route rules list.');
+    }
+    // Worker-specific rules must precede the subscription's catch-all/final
+    // routing rules. Each inbound is pinned to exactly one worker selector.
+    rules.insertAll(0, workerRules);
+    decoded['inbounds'] = workerInbounds;
 
     return AutoHubCandidateConfig(
       configJson: built.configJson,
-      probeConfigJson: probeConfigJson,
+      probeConfigJson: jsonEncode(decoded),
       candidateTags: candidateTags,
       sourceNodeCounts: Map.unmodifiable(sourceNodeCounts),
       configMarker: candidateTags.first,
+      workerPorts: List.unmodifiable(ports),
+      workerSelectorTags: List.unmodifiable(selectorTags),
+      workerInboundTags: List.unmodifiable(inboundTags),
     );
+  }
+
+  String _uniqueTag(String base, Set<String> occupied) {
+    var tag = base;
+    var suffix = 1;
+    while (!occupied.add(tag)) {
+      tag = '${base}_$suffix';
+      suffix++;
+    }
+    return tag;
+  }
+
+  /// Bind all ephemeral ports at once so the selected values are distinct.
+  /// They are released immediately before the probe core binds its inbounds.
+  Future<List<int>> _allocateLoopbackPorts(int count) async {
+    final reservations = <ServerSocket>[];
+    try {
+      for (var i = 0; i < count; i++) {
+        reservations.add(
+          await ServerSocket.bind(InternetAddress.loopbackIPv4, 0),
+        );
+      }
+      return reservations.map((socket) => socket.port).toList(growable: false);
+    } finally {
+      for (final socket in reservations) {
+        await socket.close();
+      }
+    }
   }
 }
 
@@ -114,6 +202,9 @@ class AutoHubCandidateConfig {
     required this.candidateTags,
     required this.sourceNodeCounts,
     required this.configMarker,
+    required this.workerPorts,
+    required this.workerSelectorTags,
+    required this.workerInboundTags,
   });
 
   final String configJson;
@@ -121,4 +212,7 @@ class AutoHubCandidateConfig {
   final List<String> candidateTags;
   final Map<String, int> sourceNodeCounts;
   final String configMarker;
+  final List<int> workerPorts;
+  final List<String> workerSelectorTags;
+  final List<String> workerInboundTags;
 }
