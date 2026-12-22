@@ -226,6 +226,7 @@ class AutoHubTunStageRunner {
     var firstByteSeen = false;
     var timedOut = false;
     final stopwatch = Stopwatch();
+    Timer? hardTimer;
 
     final operation = () async {
       final request = await client.getUrl(Uri.parse(_downloadUrl));
@@ -244,6 +245,12 @@ class AutoHubTunStageRunner {
         if (!firstByteSeen) {
           firstByteSeen = true;
           stopwatch.start();
+          // The 10-second transfer deadline starts with the first payload
+          // byte, not DNS/connect/request setup time.
+          hardTimer = Timer(_downloadDeadline, () {
+            timedOut = true;
+            client.close(force: true);
+          });
         }
         final remaining = _downloadBytes - bytes;
         bytes += math.min(remaining, chunk.length).toInt();
@@ -253,46 +260,58 @@ class AutoHubTunStageRunner {
         if (bytes >= _downloadBytes) break;
       }
 
-      if (firstByteSeen) stopwatch.stop();
+      if (firstByteSeen && stopwatch.isRunning) stopwatch.stop();
       final elapsed = firstByteSeen
           ? stopwatch.elapsedMilliseconds.clamp(1, 1 << 31).toInt()
           : 0;
+      final speed = elapsed > 0 ? (bytes * 1000) ~/ elapsed : 0;
+      if (timedOut) {
+        return _failure(
+          tag,
+          '10-second hard timeout after the first payload byte; '
+              'downloaded $bytes / $_downloadBytes bytes.',
+          elapsedMs: elapsed,
+          bytes: bytes,
+          speedBps: speed,
+        );
+      }
       if (bytes != _downloadBytes) {
         return _failure(
           tag,
           'Incomplete download: $bytes / $_downloadBytes bytes.',
           elapsedMs: elapsed,
           bytes: bytes,
-          speedBps: elapsed > 0 ? (bytes * 1000) ~/ elapsed : 0,
+          speedBps: speed,
         );
       }
       return {
         'tag': tag,
         'bytes': bytes,
         'elapsed_ms': elapsed,
-        'speed_bps': (bytes * 1000) ~/ elapsed,
+        'speed_bps': speed,
         'passed_tun': true,
         'error': '',
       };
     }();
 
     try {
-      return await operation.timeout(_downloadDeadline);
-    } on TimeoutException {
-      timedOut = true;
-      if (firstByteSeen) stopwatch.stop();
+      return await operation;
+    } catch (error) {
+      if (!timedOut) rethrow;
+      if (firstByteSeen && stopwatch.isRunning) stopwatch.stop();
+      final elapsed = firstByteSeen
+          ? stopwatch.elapsedMilliseconds.clamp(1, 1 << 31).toInt()
+          : 0;
       return _failure(
         tag,
-        '10-second hard timeout before the complete 5 MiB payload.',
-        elapsedMs: firstByteSeen ? stopwatch.elapsedMilliseconds : 0,
+        '10-second hard timeout after the first payload byte; '
+            'downloaded $bytes / $_downloadBytes bytes.',
+        elapsedMs: elapsed,
         bytes: bytes,
-        speedBps: firstByteSeen && stopwatch.elapsedMilliseconds > 0
-            ? (bytes * 1000) ~/ stopwatch.elapsedMilliseconds
-            : 0,
+        speedBps: elapsed > 0 ? (bytes * 1000) ~/ elapsed : 0,
       );
     } finally {
-      // The caller closes this task's HttpClient in its finally block. That
-      // force-closes the socket even if the timed-out stream has not unwound.
+      hardTimer?.cancel();
     }
   }
 
