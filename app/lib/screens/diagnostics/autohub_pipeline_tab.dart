@@ -340,7 +340,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(
-          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download. Connect LXBox VPN first. Results stay on this phone; no receipt upload or subscription modification."),
+          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download through each tested candidate. VPN permission is requested only when Stage 6 starts. Results stay on this phone; no receipt upload or subscription modification."),
         ),
         const SizedBox(height: 12),
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
