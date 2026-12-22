@@ -84,6 +84,13 @@ class AutoHubProbeHandoff extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Rebinds completed candidates to the live VPN selector group used by Stage 6.
+  void rebindGroup(String group) {
+    if (!_preTunCompleted || group.isEmpty) return;
+    _group = group;
+    notifyListeners();
+  }
+
   /// Clears a completed/aborted run so stale candidates cannot be reused.
   void clear({required int runId}) {
     if (runId != _runId) return;
