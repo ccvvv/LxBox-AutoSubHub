@@ -8406,45 +8406,45 @@
     "value": "%d%%"
   },
   "Activate candidates for Stage 6 TUN test": {
-    "value": "Activate candidates for Stage 6 TUN test"
+    "value": "激活候选节点并进行第 6 阶段 TUN 测试"
   },
   "Candidate config active. Continue to Stage 6.": {
-    "value": "Candidate config active. Continue to Stage 6."
+    "value": "候选配置已激活。继续第 6 阶段。"
   },
   "Completed nodes: %d": {
-    "value": "Completed nodes: %d"
+    "value": "已完成节点：%d"
   },
   "Current group nodes: %d (independent candidates are loaded from selected sources)": {
-    "value": "Current group nodes: %d (independent candidates are loaded from selected sources)"
+    "value": "当前分组节点：%d（独立候选节点从已选订阅源加载）"
   },
   "Currently testing: %s · %s": {
-    "value": "Currently testing: %s · %s"
+    "value": "当前测试：%s · %s"
   },
   "Node %d / %d": {
-    "value": "Node %d / %d"
+    "value": "节点 %d / %d"
   },
   "Node egress verification failed; continuing.": {
-    "value": "Node egress verification failed; continuing."
+    "value": "节点出口验证失败，继续测试。"
   },
   "Node failed egress verification; continuing with the next node.": {
-    "value": "Node failed egress verification; continuing with the next node."
+    "value": "节点出口验证失败，继续测试下一个节点。"
   },
   "Stage 6 activation failed: %s": {
-    "value": "Stage 6 activation failed: %s"
+    "value": "第 6 阶段激活失败：%s"
   },
   "Stages 1–5 complete. Candidate config is ready for Stage 6.": {
-    "value": "Stages 1–5 complete. Candidate config is ready for Stage 6."
+    "value": "第 1–5 阶段完成，候选配置已准备好进行第 6 阶段。"
   },
   "Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6.": {
-    "value": "Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6."
+    "value": "第 1–5 阶段完成。请连接 VPN，然后激活候选节点进行第 6 阶段。"
   },
   "Start stages 1–5 (VPN not required)": {
-    "value": "Start stages 1–5 (VPN not required)"
+    "value": "开始第 1–5 阶段（无需 VPN）"
   },
   "TUN download %d/%d: %s": {
-    "value": "TUN download %d/%d: %s"
+    "value": "TUN 下载测速 %d/%d：%s"
   },
   "VPN route changed; final stage aborted.": {
-    "value": "VPN route changed; final stage aborted."
+    "value": "VPN 路由发生变化，最终阶段已中止。"
   }
 }
