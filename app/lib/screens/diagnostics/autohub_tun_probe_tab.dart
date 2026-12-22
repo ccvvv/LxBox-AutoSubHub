@@ -129,11 +129,16 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
       ));
       return;
     }
-    if (probeRunId == null ||
-        runtime.stage6WorkerSourcePortRanges.isEmpty ||
-        runtime.stage6WorkerSelectorTags.isEmpty) {
+    if (probeRunId == null) {
       setState(() => _status = getLocalText.s(
         "The isolated probe core is not active. Start the six-stage pipeline to run Stage 6.",
+      ));
+      return;
+    }
+    if (runtime.stage6WorkerSourcePortRanges.isEmpty ||
+        runtime.stage6WorkerSelectorTags.isEmpty) {
+      setState(() => _status = getLocalText.s(
+        "Stage 6 requires VPN mode with an Android TUN inbound. Switch from proxy-only mode and retry.",
       ));
       return;
     }
