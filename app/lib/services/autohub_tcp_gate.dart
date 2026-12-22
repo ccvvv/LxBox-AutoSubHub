@@ -36,6 +36,7 @@ class AutoHubTcpGate {
     'tuic',
     'wireguard',
     'tailscale',
+    'snell-udp',
   };
 
   Future<AutoHubTcpGateResult> test(String tag) async {
@@ -99,13 +100,13 @@ class AutoHubTcpGate {
       );
     }
 
-    var result = await _preflight.test(host: host, port: port);
+    var result = await _preflight.test(\n      host: host,\n      port: port,\n      timeout: const Duration(milliseconds: 2500),\n    );
     var elapsedMs = result.elapsedMs;
     // Match AutoSubHub: only a connection timeout is retried once.
     if (result.status == 'timeout') {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       elapsedMs += 300;
-      result = await _preflight.test(host: host, port: port);
+      result = await _preflight.test(\n        host: host,\n        port: port,\n        timeout: const Duration(milliseconds: 2500),\n      );
       elapsedMs += result.elapsedMs;
     }
     return AutoHubTcpGateResult(
