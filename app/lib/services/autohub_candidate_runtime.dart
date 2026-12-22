@@ -102,8 +102,12 @@ class AutoHubCandidateRuntime {
       throw StateError('The single-TUN worker routing config is incomplete.');
     }
     final tunnelWasUp = home.state.tunnelUp;
-    final group = home.state.selectedGroup;
-    final originalNode = tunnelWasUp ? home.state.activeInGroup : null;
+    final selectedGroup = home.state.selectedGroup;
+    final group = selectedGroup == null || selectedGroup.isEmpty
+        ? null
+        : selectedGroup;
+    final originalNode =
+        tunnelWasUp && group != null ? home.state.activeInGroup : null;
     final sessionId = 'autohub-tun-${DateTime.now().microsecondsSinceEpoch}';
     await _session.install(
       sessionId: sessionId,
