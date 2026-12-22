@@ -165,6 +165,7 @@ class AutoHubTunStageRunner {
           'Worker egress changed during download; result discarded.',
           elapsedMs: download['elapsed_ms'] as int? ?? 0,
           bytes: download['bytes'] as int? ?? 0,
+          speedBps: download['speed_bps'] as int? ?? 0,
         );
       }
       return download;
@@ -262,6 +263,7 @@ class AutoHubTunStageRunner {
           'Incomplete download: $bytes / $_downloadBytes bytes.',
           elapsedMs: elapsed,
           bytes: bytes,
+          speedBps: elapsed > 0 ? (bytes * 1000) ~/ elapsed : 0,
         );
       }
       return {
@@ -284,6 +286,9 @@ class AutoHubTunStageRunner {
         '10-second hard timeout before the complete 5 MiB payload.',
         elapsedMs: firstByteSeen ? stopwatch.elapsedMilliseconds : 0,
         bytes: bytes,
+        speedBps: firstByteSeen && stopwatch.elapsedMilliseconds > 0
+            ? (bytes * 1000) ~/ stopwatch.elapsedMilliseconds
+            : 0,
       );
     } finally {
       // The caller closes this task's HttpClient in its finally block. That
@@ -296,11 +301,12 @@ class AutoHubTunStageRunner {
     String error, {
     int elapsedMs = 0,
     int bytes = 0,
+    int speedBps = 0,
   }) => {
         'tag': tag,
         'bytes': bytes,
         'elapsed_ms': elapsedMs,
-        'speed_bps': 0,
+        'speed_bps': speedBps,
         'passed_tun': false,
         'error': error,
       };
