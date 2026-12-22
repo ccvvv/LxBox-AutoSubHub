@@ -154,7 +154,7 @@ class AutoHubProxyDownloadResult {
               : reason,
       passed: passed,
       attempts: [
-        if (previousAttempt != null) previousAttempt,
+        ?previousAttempt,
         this,
       ],
     );
