@@ -59,7 +59,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             _activeStage = stage;
             _index = index;
             _total = total;
-            _status = '$_index/$_total · $stage · $tag';
+            _status = getLocalText.s("%d/%d · %s · %s", _index, _total, stage, tag);
           });
         },
       );
@@ -110,7 +110,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           LinearProgressIndicator(
             value: _total == 0 ? null : _index / _total,
           ),
-          Text('$_activeStage · $_activeTag'),
+          Text(getLocalText.s("%s · %s", _activeStage, _activeTag)),
         ],
         const SizedBox(height: 8),
         Text(_status),
