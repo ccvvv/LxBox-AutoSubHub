@@ -465,8 +465,8 @@ class _ExpectedEgress {
 }
 
 /// One worker's socket allocator. It cycles only within that worker's
-/// source-port block and uses the same destination address family as the
-/// probe reference, avoiding false egress mismatches on dual-stack nodes.
+/// source-port block and reuses the exact endpoint IPs resolved by that same
+/// candidate's probe, avoiding DNS/family differences during the TUN phase.
 class _WorkerSocketFactory {
   _WorkerSocketFactory({required String sourcePortRange}) {
     final parts = sourcePortRange.split(':');
