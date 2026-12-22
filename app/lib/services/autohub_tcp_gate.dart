@@ -1,0 +1,115 @@
+import '../vpn/cc_channel.dart';
+import 'autohub_tcp_preflight.dart';
+
+/// Resolves a running outbound's effective endpoint and applies the same
+/// direct-TCP applicability policy as AutoSubHub's phone probe.
+class AutoHubTcpGateResult {
+  const AutoHubTcpGateResult({
+    required this.status,
+    this.elapsedMs = 0,
+    this.address = '',
+    this.error = '',
+  });
+
+  final String status;
+  final int elapsedMs;
+  final String address;
+  final String error;
+
+  bool get passed => status == 'connected' || status == 'not_applicable';
+  bool get notApplicable => status == 'not_applicable';
+}
+
+class AutoHubTcpGate {
+  AutoHubTcpGate({
+    CcChannel? channel,
+    AutoHubTcpPreflight? preflight,
+  })  : _channel = channel ?? CcChannel.instance,
+        _preflight = preflight ?? const AutoHubTcpPreflight();
+
+  final CcChannel _channel;
+  final AutoHubTcpPreflight _preflight;
+
+  static const Set<String> _udpOnlyTypes = {
+    'hysteria',
+    'hysteria2',
+    'tuic',
+    'wireguard',
+    'tailscale',
+  };
+
+  Future<AutoHubTcpGateResult> test(String tag) async {
+    if (tag.trim().isEmpty) {
+      return const AutoHubTcpGateResult(
+        status: 'invalid_tag',
+        error: 'Outbound tag is empty',
+      );
+    }
+
+    final config = await _channel.getOutboundConfig(tag);
+    if (config == null) {
+      return const AutoHubTcpGateResult(
+        status: 'config_unavailable',
+        error: 'Cannot read the running outbound effective config',
+      );
+    }
+
+    final effective = config.effective;
+    final type = (effective['type'] ?? '').toString().toLowerCase();
+    if (type.isEmpty) {
+      return const AutoHubTcpGateResult(
+        status: 'config_unknown',
+        error: 'Effective outbound type is missing',
+      );
+    }
+
+    // A chain hop must not be tested as though its peer endpoint were direct.
+    final chained = (effective['detour']?.toString().trim().isNotEmpty ?? false) ||
+        config.changes.any((change) =>
+            change.by.type == CcConfigChangeBy.typeChain ||
+            change.by.type == CcConfigChangeBy.typeChainRewrite);
+    if (chained) {
+      return const AutoHubTcpGateResult(
+        status: 'not_applicable',
+        error: 'chained_proxy_endpoint_not_direct',
+      );
+    }
+
+    final transport = effective['transport'];
+    final transportType = transport is Map
+        ? (transport['type'] ?? '').toString().toLowerCase()
+        : '';
+    final network = (effective['network'] ?? '').toString().toLowerCase();
+    if (_udpOnlyTypes.contains(type) ||
+        transportType == 'quic' ||
+        network == 'quic') {
+      return const AutoHubTcpGateResult(
+        status: 'not_applicable',
+        error: 'udp_or_quic_transport',
+      );
+    }
+
+    final host = (effective['server'] ?? '').toString().trim();
+    final rawPort = effective['server_port'];
+    final port = rawPort is num ? rawPort.toInt() : int.tryParse('$rawPort') ?? 0;
+    if (host.isEmpty || port < 1 || port > 65535) {
+      return const AutoHubTcpGateResult(
+        status: 'config_unknown',
+        error: 'Effective outbound has no valid server/server_port',
+      );
+    }
+
+    var result = await _preflight.test(host: host, port: port);
+    // Match AutoSubHub: only a connection timeout is retried once.
+    if (result.status == 'timeout') {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      result = await _preflight.test(host: host, port: port);
+    }
+    return AutoHubTcpGateResult(
+      status: result.status,
+      elapsedMs: result.elapsedMs,
+      address: result.address,
+      error: result.error,
+    );
+  }
+}
