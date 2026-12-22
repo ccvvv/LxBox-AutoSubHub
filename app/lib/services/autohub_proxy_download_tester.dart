@@ -1,3 +1,5 @@
+import 'dart:convert' show utf8;
+
 import '../vpn/cc_channel.dart';
 import 'diagnostics/connection_test.dart';
 
@@ -25,48 +27,40 @@ class AutoHubProxyDownloadTester {
   static const String fallbackUrl =
       'https://cachefly.cachefly.net/100mb.test';
 
-  Future<AutoHubProxyDownloadResult> test(String outboundTag) async {
+  Future<AutoHubProxyDownloadResult> test(String outboundTag, {required int runId}) async {
     if (outboundTag.trim().isEmpty) {
       return const AutoHubProxyDownloadResult.failed(
         reason: 'empty_outbound_tag',
       );
     }
 
-    final primary = await _measure(outboundTag, primaryUrl, 'cloudflare');
+    final primary = await _measure(outboundTag, primaryUrl, 'cloudflare', runId: runId);
     // Match NewApp policy: fallback only if the primary transfer failed.
     // A completed transfer below the speed gate is a valid slow measurement.
     if (primary.transferCompleted) {
       return primary.withGate(minSpeedBps);
     }
 
-    final fallback = await _measure(outboundTag, fallbackUrl, 'cachefly');
+    final fallback = await _measure(outboundTag, fallbackUrl, 'cachefly', runId: runId);
     return fallback.withGate(minSpeedBps, previousAttempt: primary);
   }
 
   Future<AutoHubProxyDownloadResult> _measure(
     String outboundTag,
     String url,
-    String source,
-  ) async {
-    final trace = await _channel.connectionTestOnce(
+    String source, {
+    required int runId,
+  }) async {
+    final result = await _channel.probeGetUrl(
+      outboundTag,
+      runId: runId,
       link: url,
-      tag: outboundTag,
-      depth: ConnectionTestDepth.http,
-      userAgent: 'LXBox-AutoSubHub/1.0',
+      timeoutMs: timeout.inMilliseconds,
       maxBytes: maxBytes,
-      timeout: timeout,
+      userAgent: 'LXBox-AutoSubHub/1.0',
     );
-    final result = trace.result;
-    if (trace.transportError.isNotEmpty || result == null) {
-      return AutoHubProxyDownloadResult.failed(
-        source: source,
-        reason: trace.transportError.isEmpty
-            ? 'missing_connection_test_result'
-            : trace.transportError,
-      );
-    }
-    if (result.error.isNotEmpty || result.httpStatus != 200 ||
-        result.bodyBytes <= 0 || result.elapsedMs <= 0) {
+    if (result.error.isNotEmpty || result.status != 200 ||
+        utf8.encode(result.content).length <= 0 || result.elapsedMs <= 0) {
       return AutoHubProxyDownloadResult.failed(
         source: source,
         reason: result.error.isNotEmpty
