@@ -167,7 +167,7 @@ class AutoHubPipelineCoordinator {
           test: (node) async {
             final result = await _outbound.testApplications(
               node.tag,
-              runId: probeRunId,
+              runId: activeProbeRunId,
             );
             node.appPassed = result.passed;
             if (!result.passed) {
@@ -190,7 +190,7 @@ class AutoHubPipelineCoordinator {
           test: (node) async {
             final result = await _outbound.testStreaming(
               node.tag,
-              runId: probeRunId,
+              runId: activeProbeRunId,
             );
             node.streamPassed = result.passed;
             if (!result.passed) {
@@ -213,7 +213,7 @@ class AutoHubPipelineCoordinator {
           test: (node) async {
             final result = await _download.test(
               node.tag,
-              runId: probeRunId,
+              runId: activeProbeRunId,
             );
             node.speedBps = result.speedBps;
             node.bytes = result.bytes;
@@ -242,7 +242,7 @@ class AutoHubPipelineCoordinator {
           batchTotal,
           batchNodes.map((node) => node.toResult()).toList(growable: false),
         );
-        if (nextProbeRunId != null) activeProbeRunId = nextProbeRunId;;
+        if (nextProbeRunId != null) activeProbeRunId = nextProbeRunId;
   
   
       }
