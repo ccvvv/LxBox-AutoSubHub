@@ -8285,12 +8285,6 @@
   "Copy added below the subscription, turned off: %s": {
     "value": "副本已添加到订阅下方，处于关闭状态：%s"
   },
-  "AutoSubHub · stages 1–5": {
-    "value": "AutoSubHub · 第 1–5 阶段"
-  },
-  "Sequential node screening: physical TCP preflight → sing-box outbound → 3 of 9 application sites → 1 explicit streaming verdict → proxy download. Results stay on this phone. No receipt upload or subscription modification.": {
-    "value": "按顺序筛选节点：物理 TCP 预检 → sing-box 出站代理 → 9 个应用站点中通过 3 个 → 至少 1 个流媒体明确判定 → 代理下载测速。结果仅保存在本机，不上传回执，也不修改订阅。"
-  },
   "VPN: %s": {
     "value": "VPN：%s"
   },
@@ -8299,12 +8293,6 @@
   },
   "Testing…": {
     "value": "测试中…"
-  },
-  "Starting stages 1–5…": {
-    "value": "正在启动第 1–5 阶段…"
-  },
-  "Completed: %d / %d passed stages 1–5.": {
-    "value": "已完成：%d / %d 个节点通过第 1–5 阶段。"
   },
   "Local results: %d / %d passed": {
     "value": "本地结果：%d / %d 个通过"
@@ -8381,9 +8369,6 @@
   "AutoHub Probe": {
     "value": "AutoHub 探测"
   },
-  "%d/%d · %s · %s": {
-    "value": "%d/%d · %s · %s"
-  },
   "External test sources": {
     "value": "外部测速订阅源"
   },
@@ -8405,12 +8390,6 @@
   "%d%%": {
     "value": "%d%%"
   },
-  "Activate candidates for Stage 6 TUN test": {
-    "value": "激活候选节点并进行第 6 阶段 TUN 测试"
-  },
-  "Candidate config active. Continue to Stage 6.": {
-    "value": "候选配置已激活。继续第 6 阶段。"
-  },
   "Completed nodes: %d": {
     "value": "已完成节点：%d"
   },
@@ -8429,22 +8408,46 @@
   "Node failed egress verification; continuing with the next node.": {
     "value": "节点出口验证失败，继续测试下一个节点。"
   },
-  "Stage 6 activation failed: %s": {
-    "value": "第 6 阶段激活失败：%s"
-  },
-  "Stages 1–5 complete. Candidate config is ready for Stage 6.": {
-    "value": "第 1–5 阶段完成，候选配置已准备好进行第 6 阶段。"
-  },
-  "Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6.": {
-    "value": "第 1–5 阶段完成。请连接 VPN，然后激活候选节点进行第 6 阶段。"
-  },
-  "Start stages 1–5 (VPN not required)": {
-    "value": "开始第 1–5 阶段（无需 VPN）"
-  },
   "TUN download %d/%d: %s": {
     "value": "TUN 下载测速 %d/%d：%s"
   },
   "VPN route changed; final stage aborted.": {
     "value": "VPN 路由发生变化，最终阶段已中止。"
+  },
+  "All 1000-node groups completed. Pre-TUN passed: %d / %d · VPN/TUN passed: %d / %d.": {
+    "value": "所有节点分组已完成。通过前置测试：%d / %d · VPN/TUN 通过：%d / %d。"
+  },
+  "AutoSubHub · stages 1–6": {
+    "value": "AutoSubHub · 第 1–6 阶段"
+  },
+  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download. Connect LXBox VPN first. Results stay on this phone; no receipt upload or subscription modification.": {
+    "value": "自动六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → Android VPN/TUN 实际下载。请先连接 LXBox VPN。结果仅保存在本机；不上传回执，也不修改订阅。"
+  },
+  "Connect LXBox VPN before starting the automatic six-stage test.": {
+    "value": "开始自动六阶段测试前，请先连接 LXBox VPN。"
+  },
+  "Group %d/%d completed all six stages: VPN/TUN passed %d / %d.": {
+    "value": "第 %d/%d 组完成六个阶段：VPN/TUN 通过 %d / %d。"
+  },
+  "Group %d/%d · %d/%d · %s · %s": {
+    "value": "第 %d/%d 组 · %d/%d · %s · %s"
+  },
+  "Group %d/%d · VPN/TUN %d/%d · %s": {
+    "value": "第 %d/%d 组 · VPN/TUN %d/%d · %s"
+  },
+  "Group %d/%d: no node passed the first five stages; skipping VPN/TUN.": {
+    "value": "第 %d/%d 组：前五阶段没有节点通过，跳过 VPN/TUN。"
+  },
+  "Select a VPN group before starting the test.": {
+    "value": "开始测试前请选择 VPN 分组。"
+  },
+  "Start automatic stages 1–6": {
+    "value": "开始自动六阶段测试"
+  },
+  "Starting stages 1–6…": {
+    "value": "正在开始第 1–6 阶段…"
+  },
+  "VPN/TUN results: %d / %d passed": {
+    "value": "VPN/TUN 结果：%d / %d 通过"
   }
 }
