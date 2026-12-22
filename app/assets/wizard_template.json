@@ -215,7 +215,7 @@
       {"id": "thinkbroadband-uk", "name": "ThinkBroadband (UK)", "download_url": "http://ipv4.download.thinkbroadband.com/10MB.zip", "ping_url": "http://ipv4.download.thinkbroadband.com/"}
     ],
     "stream_options": [1, 4, 10],
-    "default_streams": 4
+    "default_streams": 10
   },
   "group_templates": {
     "magic_nodes": {
