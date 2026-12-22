@@ -24,6 +24,9 @@ class AutoHubTunStageRunner {
   static const String _downloadUrl =
       'https://speed.cloudflare.com/__down?bytes=$_downloadBytes';
   static const String _egressUrl = 'https://api64.ipify.org?format=json';
+  static const String _downloadProbeUrl = 'https://speed.cloudflare.com/__down?bytes=1';
+  static const String _egressHost = 'api64.ipify.org';
+  static const String _downloadHost = 'speed.cloudflare.com';
 
   Future<List<Map<String, dynamic>>> run({
     required HomeController home,
@@ -76,12 +79,10 @@ class AutoHubTunStageRunner {
         return unavailable;
       }
 
-      // Resolve the two fixed test hosts before replacing the active VPN
-      // config. The socket factory then connects to these IPs while
-      // HttpClient retains the URI hostname for HTTP Host and TLS SNI.
-      final resolvedAddresses = await _resolveTargetAddresses();
-
-      // Attribute each candidate while the isolated probe core is still live.
+      // Attribute each candidate and capture the exact destination IPs used
+      // by the probe core. The live TUN sockets reuse those IPs, retaining the
+      // original URI hostname for HTTP Host and TLS SNI; no DNS query is needed
+      // after the TUN handoff.
       final expectedEgress = <String, _ExpectedEgress>{};
       final attributionErrors = <String, String>{};
       for (var offset = 0; offset < candidates.length; offset += _egressConcurrency) {
@@ -90,7 +91,7 @@ class AutoHubTunStageRunner {
           for (final tag in candidates.sublist(offset, end))
             () async {
               try {
-                expectedEgress[tag] = await _readOutboundEgressIp(tag, probeRunId);
+                expectedEgress[tag] = await _readOutboundReference(tag, probeRunId);
               } catch (error) {
                 attributionErrors[tag] =
                     'Could not establish expected outbound IP: $error';
@@ -145,10 +146,7 @@ class AutoHubTunStageRunner {
 
         final portFactories = <_WorkerSocketFactory>[
           for (var worker = 0; worker < workerCount; worker++)
-            _WorkerSocketFactory(
-              sourcePortRange: ranges[worker],
-              resolvedAddresses: resolvedAddresses,
-            ),
+            _WorkerSocketFactory(sourcePortRange: ranges[worker]),
         ];
         var nextIndex = 0;
 
@@ -193,7 +191,10 @@ class AutoHubTunStageRunner {
                 ..findProxy = (_) => 'DIRECT';
 
               final expected = expectedEgress[tag]!;
-              socketFactory.addressType = expected.addressType;
+              socketFactory.remoteAddresses = {
+                _egressHost: expected.egressAddress,
+                _downloadHost: expected.downloadAddress,
+              };
               final egressBefore = await _readEgressIp(client);
               if (egressBefore != expected.ip) {
                 record(index, _failure(
@@ -251,28 +252,11 @@ class AutoHubTunStageRunner {
     }
   }
 
-  Future<Map<String, List<InternetAddress>>> _resolveTargetAddresses() async {
-    final hosts = {
-      Uri.parse(_egressUrl).host,
-      Uri.parse(_downloadUrl).host,
-    };
-    final resolved = <String, List<InternetAddress>>{};
-    for (final host in hosts) {
-      final addresses = await InternetAddress.lookup(host)
-          .timeout(_egressDeadline);
-      final unique = <String, InternetAddress>{
-        for (final address in addresses) address.address: address,
-      }.values.toList(growable: false);
-      if (unique.isEmpty) {
-        throw SocketException('No IP addresses resolved for $host.');
-      }
-      resolved[host.toLowerCase()] = unique;
-    }
-    return Map.unmodifiable(resolved);
-  }
-
-  Future<_ExpectedEgress> _readOutboundEgressIp(String tag, int runId) async {
-    final result = await CcChannel.instance.probeGetUrl(
+  Future<_ExpectedEgress> _readOutboundReference(
+    String tag,
+    int runId,
+  ) async {
+    final egress = await CcChannel.instance.probeGetUrl(
       tag,
       runId: runId,
       link: _egressUrl,
@@ -280,14 +264,37 @@ class AutoHubTunStageRunner {
       maxBytes: 1024,
       userAgent: 'LXBox-AutoSubHub-TUN-Attribution/2',
     );
-    if (!result.ok || result.status != HttpStatus.ok || result.truncated) {
+    if (!egress.ok || egress.status != HttpStatus.ok || egress.truncated) {
       throw StateError(
-        'Probe egress lookup failed: HTTP ${result.status} ${result.error}',
+        'Probe egress lookup failed: HTTP ${egress.status} ${egress.error}',
       );
     }
+
+    // Resolve the download endpoint through the same candidate. Reusing this
+    // exact address in the TUN phase avoids OS-DNS family/answer differences.
+    final download = await CcChannel.instance.probeGetUrl(
+      tag,
+      runId: runId,
+      link: _downloadProbeUrl,
+      timeoutMs: _egressDeadline.inMilliseconds,
+      maxBytes: 1024,
+      userAgent: 'LXBox-AutoSubHub-TUN-Attribution/2',
+    );
+    if (!download.ok || download.status != HttpStatus.ok || download.truncated) {
+      throw StateError(
+        'Probe download-endpoint lookup failed: HTTP ${download.status} ${download.error}',
+      );
+    }
+
+    final egressAddress = _parseRemoteAddress(egress.remoteAddr);
+    final downloadAddress = _parseRemoteAddress(download.remoteAddr);
+    if (egressAddress == null || downloadAddress == null) {
+      throw StateError('Probe core did not report a usable destination IP.');
+    }
     return _ExpectedEgress(
-      ip: _parseEgressIp(result.content),
-      addressType: _parseRemoteAddress(result.remoteAddr)?.type,
+      ip: _parseEgressIp(egress.content),
+      egressAddress: egressAddress,
+      downloadAddress: downloadAddress,
     );
   }
 
@@ -446,20 +453,22 @@ class AutoHubTunStageRunner {
 }
 
 class _ExpectedEgress {
-  const _ExpectedEgress({required this.ip, required this.addressType});
+  const _ExpectedEgress({
+    required this.ip,
+    required this.egressAddress,
+    required this.downloadAddress,
+  });
 
   final String ip;
-  final InternetAddressType? addressType;
+  final InternetAddress egressAddress;
+  final InternetAddress downloadAddress;
 }
 
 /// One worker's socket allocator. It cycles only within that worker's
 /// source-port block and uses the same destination address family as the
 /// probe reference, avoiding false egress mismatches on dual-stack nodes.
 class _WorkerSocketFactory {
-  _WorkerSocketFactory({
-    required String sourcePortRange,
-    required this.resolvedAddresses,
-  }) {
+  _WorkerSocketFactory({required String sourcePortRange}) {
     final parts = sourcePortRange.split(':');
     if (parts.length != 2) {
       throw FormatException('Invalid worker source-port range: $sourcePortRange');
@@ -471,8 +480,7 @@ class _WorkerSocketFactory {
     }
   }
 
-  final Map<String, List<InternetAddress>> resolvedAddresses;
-  InternetAddressType? addressType;
+  Map<String, InternetAddress> remoteAddresses = const {};
   late final int _firstPort;
   late final int _lastPort;
   int _cursor = 0;
@@ -485,21 +493,13 @@ class _WorkerSocketFactory {
     if (proxyHost != null || proxyPort != null) {
       throw StateError('Stage 6 sockets must not use an HTTP proxy.');
     }
-    final allAddresses = resolvedAddresses[uri.host.toLowerCase()];
-    if (allAddresses == null || allAddresses.isEmpty) {
-      throw SocketException('No pre-resolved address for ${uri.host}.');
-    }
-    final addresses = addressType == null
-        ? allAddresses
-        : allAddresses.where((address) => address.type == addressType).toList();
-    if (addresses.isEmpty) {
-      throw SocketException(
-        'No pre-resolved ${addressType == InternetAddressType.IPv6 ? 'IPv6' : 'IPv4'} address for ${uri.host}.',
-      );
+    final address = remoteAddresses[uri.host.toLowerCase()];
+    if (address == null) {
+      throw SocketException('No candidate-resolved address for ${uri.host}.');
     }
     final portCount = _lastPort - _firstPort + 1;
     Object? lastError;
-    final attempts = math.min(portCount, math.max(32, addresses.length * 8));
+    final attempts = math.min(portCount, 32);
     final deadline = DateTime.now().add(AutoHubTunStageRunner._connectDeadline);
     for (var attempt = 0; attempt < attempts; attempt++) {
       final remaining = deadline.difference(DateTime.now());
@@ -507,7 +507,6 @@ class _WorkerSocketFactory {
       final attemptDeadline = DateTime.now().add(const Duration(seconds: 2));
       final slot = _cursor++ % portCount;
       final sourcePort = _firstPort + slot;
-      final address = addresses[slot % addresses.length];
       ConnectionTask<Socket>? task;
       try {
         final startRemaining = attemptDeadline.difference(DateTime.now());
