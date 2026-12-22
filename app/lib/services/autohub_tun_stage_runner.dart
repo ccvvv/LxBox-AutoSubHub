@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import '../controllers/home_controller.dart';
+import '../vpn/cc_channel.dart';
 import 'autohub_candidate_runtime.dart';
 import 'autohub_probe_handoff.dart';
 
