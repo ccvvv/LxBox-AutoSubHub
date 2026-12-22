@@ -98,10 +98,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   Future<void> _run() async {
     final state = widget.homeController.state;
     final group = state.selectedGroup;
-    if (!state.tunnelUp || group == null || state.nodes.isEmpty) {
-      setState(() => _status = getLocalText.s("Connect VPN and select a group with nodes first."));
-      return;
-    }
+
     setState(() {
       _running = true;
       _status = getLocalText.s("Starting stages 1–5…");
@@ -111,14 +108,15 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
       if (_selectedSourceIds.isEmpty) {
         throw StateError('Add and select at least one external subscription source.');
       }
-      final candidateTags = await AutoHubCandidateRuntime.instance.install(
-        home: widget.homeController,
+      final probe = await AutoHubCandidateRuntime.instance.startProbe(
         subscriptions: widget.subscriptionController,
         sourceIds: _selectedSourceIds.toList(growable: false),
       );
       final results = await _coordinator.run(
-        group: group,
-        nodeTags: candidateTags,
+        group: group ?? 'autohub-independent-probe',
+        nodeTags: probe.tags,
+        probeRunId: probe.runId,
+        configJson: probe.configJson,
         onProgress: (tag, stage, index, total) {
           if (!mounted) return;
           setState(() {
@@ -137,12 +135,17 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           _status = getLocalText.s("Completed: %d / %d passed stages 1–5.", passed, results.length);
         });
       }
-      if (results.every((e) => e['passed_pre_tun'] != true)) {
-        await AutoHubCandidateRuntime.instance.restore();
-      } else if (mounted) {
-        setState(() => _status = getLocalText.s("Candidate config active; finish Stage 6 or restore the original VPN config."));
+      await AutoHubCandidateRuntime.instance.stopProbe();
+      if (results.any((e) => e['passed_pre_tun'] == true)) {
+        if (widget.homeController.state.tunnelUp) {
+          await AutoHubCandidateRuntime.instance.activateForTun(home: widget.homeController);
+          if (mounted) setState(() => _status = getLocalText.s("Stages 1–5 complete. Candidate config is ready for Stage 6."));
+        } else if (mounted) {
+          setState(() => _status = getLocalText.s("Stages 1–5 complete. Connect VPN, then activate candidates for Stage 6."));
+        }
       }
     } catch (error) {
+      await AutoHubCandidateRuntime.instance.stopProbe();
       if (AutoHubCandidateRuntime.instance.hasActiveSession) {
         try {
           await AutoHubCandidateRuntime.instance.restore();
@@ -175,7 +178,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         const SizedBox(height: 12),
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
         Text(getLocalText.s("Group: %s", state.selectedGroup ?? "—")),
-        Text(getLocalText.s("Nodes in group: %d", state.nodes.length)),
+        Text(getLocalText.s("Current group nodes: %d (independent candidates are loaded from selected sources)", state.nodes.length)),
         const SizedBox(height: 16),
         Text(getLocalText.s("External test sources"),
             style: Theme.of(context).textTheme.titleSmall),
@@ -231,7 +234,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         FilledButton.icon(
           onPressed: _running ? null : _run,
           icon: const Icon(Icons.play_arrow),
-          label: Text(_running ? getLocalText.s("Testing…") : getLocalText.s("Start stages 1–5")),
+          label: Text(_running ? getLocalText.s("Testing…") : getLocalText.s("Start stages 1–5 (VPN not required)")),
         ),
         if (AutoHubCandidateRuntime.instance.hasActiveSession) ...[
           const SizedBox(height: 8),
