@@ -61,6 +61,7 @@ object PathMtuProbe {
                 "resolve" -> "pathMtuResolve"
                 "probe" -> "pathMtuProbe"
                 "tcpPreflight" -> "pathMtuTcpPreflight"
+                "vpnRoute" -> "pathMtuVpnRouteStatus"
                 else -> null
             }
             if (method == null) result.notImplemented()
