@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../controllers/subscription_controller.dart';
 import '../models/server_list.dart';
 import '../models/tls_policy.dart';
@@ -86,8 +88,17 @@ class AutoHubCandidateConfigBuilder {
       throw StateError('The temporary config builder emitted no candidate outbounds.');
     }
 
+    final decoded = jsonDecode(built.configJson);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Probe config is not a JSON object.');
+    }
+    // The independent ProbeSession deliberately has no TUN platform. Remove
+    // all inbound listeners so libbox cannot request an Android VPN interface.
+    decoded.remove('inbounds');
+    final probeConfigJson = jsonEncode(decoded);
+
     return AutoHubCandidateConfig(
-      configJson: built.configJson,
+      configJson: probeConfigJson,
       candidateTags: candidateTags,
       sourceNodeCounts: Map.unmodifiable(sourceNodeCounts),
       configMarker: candidateTags.first,
