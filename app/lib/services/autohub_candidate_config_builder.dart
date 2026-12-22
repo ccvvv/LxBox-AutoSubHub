@@ -137,6 +137,7 @@ class AutoHubCandidateConfigBuilder {
       });
       workerRules.add({
         'inbound': [inboundTag],
+        'action': 'route',
         'outbound': selectorTag,
       });
     }
