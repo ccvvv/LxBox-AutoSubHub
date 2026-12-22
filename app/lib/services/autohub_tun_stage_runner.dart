@@ -195,7 +195,7 @@ class AutoHubTunStageRunner {
     final decoded = jsonDecode(body);
     final rawIp = decoded is Map ? decoded['ip']?.toString() : null;
     final ip = rawIp == null ? null : InternetAddress.tryParse(rawIp.trim());
-    if (ip == null || ip.isLoopback || ip.isUnspecified) {
+    if (ip == null || ip.isLoopback || ip.address == '0.0.0.0' || ip.address == '::') {
       throw StateError('Egress lookup returned an invalid IP.');
     }
     return ip.address;
