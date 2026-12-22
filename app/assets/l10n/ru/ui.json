@@ -8893,11 +8893,5 @@
   },
   "github_pat_…": {
     "value": "github_pat_…"
-  },
-  "Your Android version doesn't support an in-app prompt. ": {
-    "value": "Ваша версия Android не поддерживает подсказку внутри приложения. "
-  },
-  "Could not request tile add (%s). ": {
-    "value": "Не удалось запросить добавление плитки (%s). "
   }
 }
