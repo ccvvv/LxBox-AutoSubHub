@@ -55,6 +55,27 @@ class AutoHubTunStageRunner {
         throw StateError('No nodes passed all five upstream stages.');
       }
 
+      // A proxy-only VPN mode has no Android TUN inbound. Keep stages 1–5
+      // usable, but report Stage 6 as failed rather than silently testing
+      // outside the VPN or aborting the remaining 1000-node batches.
+      if (runtime.stage6WorkerSelectorTags.isEmpty ||
+          runtime.stage6WorkerSourcePortRanges.isEmpty) {
+        final unavailable = <Map<String, dynamic>>[];
+        onStageProgress?.call(0, 0, 0, candidates.length);
+        for (var index = 0; index < candidates.length; index++) {
+          final tag = candidates[index];
+          onProgress?.call(tag, index + 1, candidates.length);
+          final result = _failure(
+            tag,
+            'Stage 6 requires VPN mode with an Android TUN inbound; the current config has none.',
+          );
+          unavailable.add(result);
+          onNodeCompleted?.call(result);
+          onStageProgress?.call(index + 1, 0, index + 1, candidates.length);
+        }
+        return unavailable;
+      }
+
       // Resolve the two fixed test hosts before replacing the active VPN
       // config. The socket factory then connects to these IPs while
       // HttpClient retains the URI hostname for HTTP Host and TLS SNI.
