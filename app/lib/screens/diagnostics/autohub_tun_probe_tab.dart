@@ -383,7 +383,8 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
         setState(() {
           _running = false;
           if (!_status.startsWith('Final VPN/TUN stage stopped:') &&
-              !_status.startsWith('Test ended, but restoring')) {
+              !_status.startsWith('Test ended, but restoring') &&
+              !_status.startsWith('Restore failed:')) {
             _status = getLocalText.s("Final VPN/TUN stage finished. Upstream stage results were not modified.");
           }
         });
