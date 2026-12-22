@@ -152,6 +152,7 @@ class AutoHubPipelineCoordinator {
     required int probeRunId,
     required String configJson,
     void Function(String tag, String stage, int index, int total)? onProgress,
+    void Function(Map<String, dynamic> result)? onNodeCompleted,
   }) async {
     if (_running) throw StateError('AutoHub pipeline is already running');
     final uniqueTags = <String>[];
@@ -184,6 +185,7 @@ class AutoHubPipelineCoordinator {
         results.add(tested.result);
         verdicts.add(tested.verdict);
         await _save(results);
+        onNodeCompleted?.call(Map<String, dynamic>.unmodifiable(tested.result));
       }
       _handoff.publishCompletedResults(
         runId: runId,
