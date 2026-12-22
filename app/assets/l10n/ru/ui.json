@@ -8887,5 +8887,8 @@
   },
   "AutoSubHub": {
     "value": "AutoSubHub"
+  },
+  "Remove stored token": {
+    "value": "Удалить сохранённый токен"
   }
 }
