@@ -263,6 +263,9 @@ class AutoHubCandidateRuntime {
     final group = _originalGroup;
     final node = _originalNode;
     if (home != null && _originalTunnelWasUp && group != null) {
+      if (home.state.selectedGroup != group) {
+        home.setSelectedGroup(group);
+      }
       final deadline = DateTime.now().add(const Duration(seconds: 15));
       while (DateTime.now().isBefore(deadline) &&
           (home.state.selectedGroup != group ||
