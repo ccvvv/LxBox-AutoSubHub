@@ -53,6 +53,8 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
   final AutoHubTunEgressVerifier _egressVerifier = AutoHubTunEgressVerifier();
 
   bool _running = false;
+  int _currentIndex = 0;
+  int _total = 0;
   String _status = getLocalText.s("Waiting for stages 1–5.");
   final List<_TunProbeResult> _results = [];
 
@@ -242,6 +244,8 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
     final originalNode = state.activeInGroup;
     setState(() {
       _running = true;
+      _currentIndex = 0;
+      _total = candidates.length;
       _status = getLocalText.s("Starting final VPN/TUN stage for %d passed nodes…", candidates.length);
       _results.clear();
     });
@@ -256,6 +260,10 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
         }
 
         final tag = candidates[i];
+        if (mounted) setState(() {
+          _currentIndex = i + 1;
+          _status = getLocalText.s("TUN download %d/%d: %s", _currentIndex, _total, tag);
+        });
         if (_home.state.activeInGroup != tag) {
           final selected = await _home.switchNode(tag);
           if (!selected || _home.state.activeInGroup != tag) {
@@ -461,7 +469,14 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
                   : getLocalText.s("Test %d passed nodes through TUN", nodes.length)),
             ),
             const SizedBox(height: 12),
-            if (_running) const LinearProgressIndicator(),
+            if (_running) ...[
+              Row(children: [
+                Expanded(child: Text(getLocalText.s("Node %d / %d", _currentIndex, _total))),
+                Text(getLocalText.s("%d%%", _total == 0 ? 0 : (_currentIndex * 100 ~/ _total))),
+              ]),
+              const SizedBox(height: 6),
+              LinearProgressIndicator(value: _total == 0 ? null : _currentIndex / _total),
+            ],
             Text(_status),
             const SizedBox(height: 12),
             for (var rank = 0; rank < rankedResults.length; rank++)
