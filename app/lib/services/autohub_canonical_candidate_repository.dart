@@ -36,27 +36,23 @@ class AutoHubCanonicalCandidateRepository {
       if (branchHead is! String || !_isHex(branchHead, 40)) {
         throw const FormatException('AutoSubHub returned an invalid branch HEAD.');
       }
-      final histories = await Future.wait([
-        _getJsonList(_historyUri('candidate/subscription.yaml')),
-        _getJsonList(_historyUri('candidate/manifest.json')),
-        _getJsonList(_historyUri('candidate/subscription-lxbox.json')),
-        _getJsonList(_historyUri('candidate/lxbox-identity.json')),
-      ]);
-      final commits = histories.map((items) {
-        final sha = items.isEmpty ? '' : items.first['sha'];
-        return sha is String ? sha : '';
-      }).toList(growable: false);
-      if (commits.any((sha) => !_isHex(sha, 40)) ||
-          commits[0] != commits[1] ||
-          commits[2] != commits[3]) {
+      final candidateHistory = await _getJsonList(
+        _historyUri('candidate/subscription.yaml'),
+      );
+      final candidateCommit = candidateHistory.isEmpty
+          ? ''
+          : (candidateHistory.first['sha'] is String
+              ? candidateHistory.first['sha'] as String
+              : '');
+      if (!_isHex(candidateCommit, 40)) {
         throw const FormatException(
-          'Canonical YAML/manifest or LxBox feed/identity sidecar were not updated as matching bundles.',
+          'AutoSubHub candidate YAML has no valid snapshot commit.',
         );
       }
-      // Receipt identity points to the commit that generated the canonical
-      // candidate YAML and manifest. Later receipt commits and a separate
-      // migration of the LxBox conversion bundle do not change that identity.
-      final candidateCommit = commits[0];
+      // Receipt identity points to the commit that last changed the original
+      // canonical candidate YAML, not a later receipt upload or conversion
+      // bundle refresh. Content hashes below bind the manifest, feed and
+      // identity sidecar to this exact candidate data.
       final root = '$_rawRoot/$branchHead/candidate';
       final files = await Future.wait([
         _getBytes(Uri.parse('$root/subscription.yaml')),
