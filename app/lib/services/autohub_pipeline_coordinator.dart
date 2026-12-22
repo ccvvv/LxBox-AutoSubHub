@@ -100,7 +100,6 @@ class AutoHubPipelineCoordinator {
       // may contain any positive number of nodes below 1000.
       const batchSize = 1000;
       final batchTotal = (nodes.length + batchSize - 1) ~/ batchSize;
-      final batchCount = (nodes.length + batchSize - 1) ~/ batchSize;
       for (var batchOffset = 0;
           batchOffset < nodes.length;
           batchOffset += batchSize) {
@@ -118,7 +117,7 @@ class AutoHubPipelineCoordinator {
           concurrency: _tcpConcurrency,
           onProgress: onProgress,
           batchIndex: batchIndex,
-          batchCount: batchCount,
+          batchCount: batchTotal,
           test: (node) async {
             final result = await _tcp.test(
               node.tag,
@@ -140,6 +139,8 @@ class AutoHubPipelineCoordinator {
           eligible: tcpSurvivors,
           concurrency: _stageConcurrency,
           onProgress: onProgress,
+          batchIndex: batchIndex,
+          batchCount: batchTotal,
           test: (node) async {
             final result = await _outbound.testSingBoxProxy(
               node.tag,
@@ -159,6 +160,8 @@ class AutoHubPipelineCoordinator {
           eligible: proxySurvivors,
           concurrency: _stageConcurrency,
           onProgress: onProgress,
+          batchIndex: batchIndex,
+          batchCount: batchTotal,
           test: (node) async {
             final result = await _outbound.testApplications(
               node.tag,
@@ -180,6 +183,8 @@ class AutoHubPipelineCoordinator {
           eligible: appSurvivors,
           concurrency: _stageConcurrency,
           onProgress: onProgress,
+          batchIndex: batchIndex,
+          batchCount: batchTotal,
           test: (node) async {
             final result = await _outbound.testStreaming(
               node.tag,
@@ -201,6 +206,8 @@ class AutoHubPipelineCoordinator {
           eligible: streamSurvivors,
           concurrency: _stageConcurrency,
           onProgress: onProgress,
+          batchIndex: batchIndex,
+          batchCount: batchTotal,
           test: (node) async {
             final result = await _download.test(
               node.tag,
