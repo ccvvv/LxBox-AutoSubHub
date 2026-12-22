@@ -11,8 +11,7 @@ import 'autohub_tcp_gate.dart';
 /// Sequential local-only coordinator for AutoSubHub stages 1–5.
 /// It never uploads receipts, edits subscriptions, or changes the active node.
 class AutoHubPipelineCoordinator {
-  AutoHubPipelineCoordinator({required HomeController home})
-      : _home = home;
+  AutoHubPipelineCoordinator({required HomeController home}) : _home = home;
 
   final HomeController _home;
   final AutoHubTcpGate _tcp = AutoHubTcpGate();
@@ -47,6 +46,105 @@ class AutoHubPipelineCoordinator {
     await prefs.setString(_storageKey, jsonEncode(results));
   }
 
+  Future<({Map<String, dynamic> result, AutoHubPreTunVerdict verdict})>
+      _testNode(String tag, int index, int total,
+          void Function(String, String, int, int)? onProgress) async {
+    var stage = 'tcp';
+    var detail = '';
+    var tcpPassed = false;
+    var proxyPassed = false;
+    var appPassed = false;
+    var streamPassed = false;
+    var downloadPassed = false;
+    var tcpStatus = 'not_run';
+    var speedBps = 0;
+    var bytes = 0;
+    var elapsedMs = 0;
+    var source = '';
+
+    void progress(String value) => onProgress?.call(tag, value, index, total);
+
+    try {
+      progress(stage);
+      final tcp = await _tcp.test(tag);
+      tcpStatus = tcp.status;
+      tcpPassed = tcp.passed;
+      detail = tcp.error;
+      if (!tcpPassed) {
+        throw _GateStopped('tcp', detail.isEmpty ? tcp.status : detail);
+      }
+
+      stage = 'singbox_proxy';
+      progress(stage);
+      final proxy = await _outbound.testSingBoxProxy(tag);
+      proxyPassed = proxy.passed;
+      if (!proxyPassed) throw const _GateStopped('singbox_proxy', 'singbox_proxy_failed');
+
+      stage = 'applications';
+      progress(stage);
+      final apps = await _outbound.testApplications(tag);
+      appPassed = apps.passed;
+      if (!appPassed) throw const _GateStopped('applications', 'application_gate_failed');
+
+      stage = 'streaming';
+      progress(stage);
+      final streaming = await _outbound.testStreaming(tag);
+      streamPassed = streaming.passed;
+      if (!streamPassed) throw const _GateStopped('streaming', 'streaming_gate_failed');
+
+      stage = 'proxy_download';
+      progress(stage);
+      final download = await _download.test(tag);
+      speedBps = download.speedBps;
+      bytes = download.bytes;
+      elapsedMs = download.elapsedMs;
+      source = download.source;
+      downloadPassed = download.passed;
+      if (!downloadPassed) {
+        throw _GateStopped('proxy_download',
+            download.reason.isEmpty ? 'proxy_download_failed' : download.reason);
+      }
+    } on _GateStopped catch (stop) {
+      stage = stop.stage;
+      detail = stop.reason;
+    } catch (error) {
+      // A transient error on one node must not discard the remaining batch.
+      detail = 'exception:${error.runtimeType}: $error';
+    }
+
+    final passed = tcpPassed &&
+        proxyPassed &&
+        appPassed &&
+        streamPassed &&
+        downloadPassed;
+    return (
+      result: <String, dynamic>{
+        'tag': tag,
+        'stage': stage,
+        'tcp_status': tcpStatus,
+        'proxy_passed': proxyPassed,
+        'applications_passed': appPassed,
+        'streaming_passed': streamPassed,
+        'download_passed': downloadPassed,
+        'speed_bps': speedBps,
+        'bytes': bytes,
+        'elapsed_ms': elapsedMs,
+        'download_source': source,
+        'passed_pre_tun': passed,
+        'detail': passed ? '' : (detail.isEmpty ? '${stage}_failed' : detail),
+        'tested_at': DateTime.now().toIso8601String(),
+      },
+      verdict: AutoHubPreTunVerdict(
+        nodeTag: tag,
+        tcpPassedOrNotApplicable: tcpPassed,
+        singBoxProxyPassed: proxyPassed,
+        applicationGatePassed: appPassed,
+        streamingGatePassed: streamPassed,
+        proxyDownloadGatePassed: downloadPassed,
+      ),
+    );
+  }
+
   Future<List<Map<String, dynamic>>> run({
     required String group,
     required List<String> nodeTags,
@@ -57,97 +155,27 @@ class AutoHubPipelineCoordinator {
     if (_home.state.selectedGroup != group) {
       throw StateError('Selected group changed');
     }
+    final uniqueTags = <String>[];
+    final seen = <String>{};
+    for (final tag in nodeTags) {
+      if (tag.trim().isNotEmpty && seen.add(tag)) uniqueTags.add(tag);
+    }
+    if (uniqueTags.isEmpty) throw StateError('Selected group has no testable nodes');
+
     _running = true;
     final runId = ++_nextRunId;
     _handoff.beginRun(runId);
     final verdicts = <AutoHubPreTunVerdict>[];
     final results = <Map<String, dynamic>>[];
     try {
-      for (var index = 0; index < nodeTags.length; index++) {
+      for (var index = 0; index < uniqueTags.length; index++) {
         if (!_home.state.tunnelUp || _home.state.selectedGroup != group) {
           throw StateError('VPN or selected group changed; pipeline aborted');
         }
-        final tag = nodeTags[index];
-        var tcpPassed = false;
-        var proxyPassed = false;
-        var appPassed = false;
-        var streamPassed = false;
-        var downloadPassed = false;
-        var terminalStage = 'tcp';
-        var detail = '';
-
-        onProgress?.call(tag, terminalStage, index + 1, nodeTags.length);
-        final tcp = await _tcp.test(tag);
-        tcpPassed = tcp.passed;
-        detail = tcp.error;
-        if (tcpPassed) {
-          terminalStage = 'singbox_proxy';
-          onProgress?.call(tag, terminalStage, index + 1, nodeTags.length);
-          final proxy = await _outbound.testSingBoxProxy(tag);
-          proxyPassed = proxy.passed;
-          detail = proxyPassed ? '' : 'singbox_proxy_failed';
-        }
-        if (proxyPassed) {
-          terminalStage = 'applications';
-          onProgress?.call(tag, terminalStage, index + 1, nodeTags.length);
-          final apps = await _outbound.testApplications(tag);
-          appPassed = apps.passed;
-          detail = appPassed ? '' : 'application_gate_failed';
-        }
-        if (appPassed) {
-          terminalStage = 'streaming';
-          onProgress?.call(tag, terminalStage, index + 1, nodeTags.length);
-          final streaming = await _outbound.testStreaming(tag);
-          streamPassed = streaming.passed;
-          detail = streamPassed ? '' : 'streaming_gate_failed';
-        }
-        if (streamPassed) {
-          terminalStage = 'proxy_download';
-          onProgress?.call(tag, terminalStage, index + 1, nodeTags.length);
-          final download = await _download.test(tag);
-          downloadPassed = download.passed;
-          detail = downloadPassed ? '' : download.reason;
-          results.add({
-            'tag': tag,
-            'stage': terminalStage,
-            'tcp_status': tcp.status,
-            'proxy_passed': proxyPassed,
-            'applications_passed': appPassed,
-            'streaming_passed': streamPassed,
-            'download_passed': downloadPassed,
-            'speed_bps': download.speedBps,
-            'bytes': download.bytes,
-            'elapsed_ms': download.elapsedMs,
-            'download_source': download.source,
-            'passed_pre_tun': downloadPassed,
-            'detail': detail,
-            'tested_at': DateTime.now().toIso8601String(),
-          });
-        } else {
-          results.add({
-            'tag': tag,
-            'stage': terminalStage,
-            'tcp_status': tcp.status,
-            'proxy_passed': proxyPassed,
-            'applications_passed': appPassed,
-            'streaming_passed': streamPassed,
-            'download_passed': false,
-            'speed_bps': 0,
-            'bytes': 0,
-            'elapsed_ms': 0,
-            'passed_pre_tun': false,
-            'detail': detail.isEmpty ? '${terminalStage}_failed' : detail,
-            'tested_at': DateTime.now().toIso8601String(),
-          });
-        }
-        verdicts.add(AutoHubPreTunVerdict(
-          nodeTag: tag,
-          tcpPassedOrNotApplicable: tcpPassed,
-          singBoxProxyPassed: proxyPassed,
-          applicationGatePassed: appPassed,
-          streamingGatePassed: streamPassed,
-          proxyDownloadGatePassed: downloadPassed,
-        ));
+        final tested = await _testNode(
+          uniqueTags[index], index + 1, uniqueTags.length, onProgress);
+        results.add(tested.result);
+        verdicts.add(tested.verdict);
         await _save(results);
       }
       _handoff.publishCompletedResults(
@@ -164,4 +192,10 @@ class AutoHubPipelineCoordinator {
       _running = false;
     }
   }
+}
+
+class _GateStopped implements Exception {
+  const _GateStopped(this.stage, this.reason);
+  final String stage;
+  final String reason;
 }
