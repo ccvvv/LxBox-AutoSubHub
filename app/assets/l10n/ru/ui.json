@@ -8645,15 +8645,6 @@
   "Waiting for stages 1–5.": {
     "value": "Ожидание завершения этапов 1–5."
   },
-  "AutoSubHub · Final VPN/TUN stage": {
-    "value": "AutoSubHub · финальный этап VPN/TUN"
-  },
-  "This stage accepts only nodes published after all five pre-TUN gates completed. It does not rescan the subscription or filter nodes by protocol. Downloads use ordinary HTTPS without an explicit proxy, through the active LXBox VPN/TUN.": {
-    "value": "На этом этапе проверяются только узлы, прошедшие все пять предварительных проверок до TUN. Подписка повторно не сканируется, фильтрации по протоколам нет. Загрузка выполняется обычным HTTPS без явного прокси через активный VPN/TUN LXBox."
-  },
-  "Tunnel: %s": {
-    "value": "Туннель: %s"
-  },
   "Handoff group: %s": {
     "value": "Группа передачи: %s"
   },
@@ -8663,9 +8654,6 @@
   "Passed all five pre-TUN gates: %d": {
     "value": "Прошли все пять предварительных проверок: %d"
   },
-  "Test %d passed nodes through TUN": {
-    "value": "Проверить через TUN узлы, прошедшие проверку: %d"
-  },
   "No nodes passed all pre-TUN stages.": {
     "value": "Ни один узел не прошёл все предварительные этапы до TUN."
   },
@@ -8674,39 +8662,6 @@
   },
   "Waiting: stages 1–5 have not completed or no node passed all five gates.": {
     "value": "Ожидание: этапы 1–5 ещё не завершены или ни один узел не прошёл все пять проверок."
-  },
-  "Start the LXBox VPN first.": {
-    "value": "Сначала запустите VPN LXBox."
-  },
-  "Selected group changed; restart the pipeline.": {
-    "value": "Выбранная группа изменилась. Запустите проверку заново."
-  },
-  "Candidate list is stale (%d nodes missing). Restart the pipeline.": {
-    "value": "Список кандидатов устарел: отсутствует узлов — %d. Запустите проверку заново."
-  },
-  "Starting final VPN/TUN stage for %d passed nodes…": {
-    "value": "Запуск финального этапа VPN/TUN для прошедших проверку узлов: %d…"
-  },
-  "VPN/group/pipeline changed; final stage aborted.": {
-    "value": "VPN, группа или процесс проверки изменились. Финальный этап прерван."
-  },
-  "Could not activate passed node: %s": {
-    "value": "Не удалось активировать прошедший проверку узел: %s"
-  },
-  "VPN/TUN test %d/%d: %s": {
-    "value": "Проверка VPN/TUN %d/%d: %s"
-  },
-  "Final VPN/TUN stage stopped: %s": {
-    "value": "Финальный этап VPN/TUN остановлен: %s"
-  },
-  "Test ended, but restoring the original node failed: %s": {
-    "value": "Проверка завершена, но восстановить исходный узел не удалось: %s"
-  },
-  "Final VPN/TUN stage finished. Upstream stage results were not modified.": {
-    "value": "Финальный этап VPN/TUN завершён. Результаты предыдущих этапов не изменены."
-  },
-  "The stage coordinator must publish the final passed-node list through AutoHubProbeHandoff after stage 5. This screen never chooses replacement candidates.": {
-    "value": "После этапа 5 координатор должен передать окончательный список прошедших проверку узлов через AutoHubProbeHandoff. Этот экран не выбирает узлы на замену."
   },
   "AutoHub TUN": {
     "value": "AutoHub TUN"
@@ -8747,51 +8702,73 @@
   "Node %d / %d": {
     "value": "Узел %d / %d"
   },
-  "Node egress verification failed; continuing.": {
-    "value": "Проверка выхода узла не пройдена; продолжаем."
-  },
-  "Node failed egress verification; continuing with the next node.": {
-    "value": "Узел не прошёл проверку выхода; переходим к следующему узлу."
-  },
-  "TUN download %d/%d: %s": {
-    "value": "Загрузка через TUN %d/%d: %s"
-  },
-  "VPN route changed; final stage aborted.": {
-    "value": "Маршрут VPN изменился; финальный этап прерван."
-  },
-  "All 1000-node groups completed. Pre-TUN passed: %d / %d · VPN/TUN passed: %d / %d.": {
-    "value": "Все группы узлов завершены. Прошли этапы до TUN: %d / %d · VPN/TUN прошли: %d / %d."
-  },
   "AutoSubHub · stages 1–6": {
     "value": "AutoSubHub · этапы 1–6"
-  },
-  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real Android VPN/TUN download through each tested candidate. VPN permission is requested only when Stage 6 starts. Results stay on this phone; no receipt upload or subscription modification.": {
-    "value": "Автоматическая проверка из шести этапов: TCP → Sing-box → приложения → стриминг → загрузка через прокси → реальная загрузка через Android VPN/TUN с использованием каждого проверяемого узла. Разрешение VPN запрашивается только на шестом этапе. Результаты остаются на этом телефоне; квитанции не отправляются, подписки не изменяются."
-  },
-
-  "Group %d/%d completed all six stages: VPN/TUN passed %d / %d.": {
-    "value": "Группа %d/%d завершила все шесть этапов: VPN/TUN прошли %d / %d."
   },
   "Group %d/%d · %d/%d · %s · %s": {
     "value": "Группа %d/%d · %d/%d · %s · %s"
   },
-  "Group %d/%d · VPN/TUN %d/%d · %s": {
-    "value": "Группа %d/%d · VPN/TUN %d/%d · %s"
-  },
-  "Group %d/%d: no node passed the first five stages; skipping VPN/TUN.": {
-    "value": "Группа %d/%d: ни один узел не прошёл первые пять этапов; VPN/TUN пропущен."
-  },
-
   "Start automatic stages 1–6": {
     "value": "Запустить автоматическую проверку (этапы 1–6)"
   },
   "Starting stages 1–6…": {
     "value": "Запуск этапов 1–6…"
   },
-  "VPN/TUN results: %d / %d passed": {
-    "value": "Результаты VPN/TUN: пройдено %d / %d"
-  },
   "Stage %s: %d/%d complete · %d passed · %d failed · %d pending": {
     "value": "Этап %s: завершено %d/%d · успешно %d · ошибок %d · ожидают %d"
+  },
+  "Group %d/%d: no node passed the first five stages; skipping Stage 6.": {
+    "value": "Группа %d/%d: ни один узел не прошёл первые пять этапов; этап 6 пропущен."
+  },
+  "Group %d/%d · Stage 6 %d/%d · %s": {
+    "value": "Группа %d/%d · этап 6: %d/%d · %s"
+  },
+  "Stage 6 · Worker %d · %s · %d / %d bytes · %s": {
+    "value": "Этап 6 · рабочий процесс %d · %s · %d / %d байт · %s"
+  },
+  "Group %d/%d completed Stage 6: %d / %d passed the full 5 MiB download.": {
+    "value": "Группа %d/%d завершила этап 6: полные 5 МиБ скачали %d из %d узлов."
+  },
+  "All 1000-node groups completed. Pre-TUN passed: %d / %d · Stage 6 passed: %d / %d.": {
+    "value": "Все группы до 1000 узлов завершены. До TUN прошли: %d / %d · этап 6 прошли: %d / %d."
+  },
+  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → Stage 6 worker download. Stage 6 uses up to 10 independent loopback proxy workers in the isolated sing-box core; it does not request VPN permission or switch the live VPN selector. Results stay on this phone; no receipt upload or subscription modification.": {
+    "value": "Автоматическая проверка в шесть этапов: TCP → Sing-box → приложения → потоковые сервисы → загрузка через прокси → загрузка на этапе 6. На этапе 6 используются до 10 независимых локальных прокси-процессов в изолированном ядре sing-box; разрешение VPN не запрашивается и активный селектор VPN не переключается. Результаты остаются на этом телефоне; отчёты не отправляются, подписки не изменяются."
+  },
+  "Stage 6 worker results: %d / %d passed": {
+    "value": "Результаты рабочих процессов этапа 6: прошло %d / %d"
+  },
+  "The isolated probe core is not active. Start the six-stage pipeline to run Stage 6.": {
+    "value": "Изолированное ядро проверки не запущено. Запустите шестиступенчатую проверку, чтобы выполнить этап 6."
+  },
+  "Starting Stage 6 with up to 10 independent worker proxies for %d passed nodes…": {
+    "value": "Запуск этапа 6: до 10 независимых прокси-процессов для %d прошедших узлов…"
+  },
+  "Stage 6 node %d/%d: %s": {
+    "value": "Этап 6 · узел %d/%d: %s"
+  },
+  "Stage 6: %d/%d complete · %d passed · %d failed": {
+    "value": "Этап 6: завершено %d/%d · прошло %d · не прошло %d"
+  },
+  "Stage 6 finished: %d / %d nodes downloaded the complete 5 MiB payload.": {
+    "value": "Этап 6 завершён: %d из %d узлов полностью скачали 5 МиБ."
+  },
+  "Stage 6 stopped: %s": {
+    "value": "Этап 6 остановлен: %s"
+  },
+  "AutoSubHub · Stage 6 worker download": {
+    "value": "AutoSubHub · загрузка рабочими процессами этапа 6"
+  },
+  "This stage accepts only nodes that passed all five upstream gates. One isolated sing-box core runs up to 10 workers; each worker has its own selector and loopback proxy inbound, so tasks do not switch the live VPN selector.": {
+    "value": "На этот этап допускаются только узлы, прошедшие все пять предыдущих проверок. Одно изолированное ядро sing-box запускает до 10 рабочих процессов; у каждого свой селектор и локальный прокси-вход, поэтому задачи не переключают активный селектор VPN."
+  },
+  "Isolated probe core: %s": {
+    "value": "Изолированное ядро проверки: %s"
+  },
+  "Test %d passed nodes with Stage 6 workers": {
+    "value": "Проверить %d прошедших узлов рабочими процессами этапа 6"
+  },
+  "Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and proxy route until its current download finishes.": {
+    "value": "Этап 6 использует только завершённую передачу результатов этапов 1–5. У каждого рабочего процесса свой селектор и маршрут прокси, которые не меняются до завершения текущей загрузки."
   }
 }
