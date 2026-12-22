@@ -105,15 +105,9 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
   Future<void> _run() async {
     final initialState = widget.homeController.state;
-    final group = initialState.selectedGroup;
-    if (!initialState.tunnelUp) {
-      setState(() => _status = getLocalText.s("Connect LXBox VPN before starting the automatic six-stage test."));
-      return;
-    }
-    if (group == null || group.isEmpty) {
-      setState(() => _status = getLocalText.s("Select a VPN group before starting the test."));
-      return;
-    }
+    // Stages 1–5 use the isolated probe core. Stage 6 installs the candidate
+    // config and starts Android VPN itself when the tunnel is currently down.
+    final group = initialState.selectedGroup ?? 'autohub-candidate-pool';
 
     setState(() {
       _running = true;
