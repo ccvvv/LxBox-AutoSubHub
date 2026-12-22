@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import '../controllers/subscription_controller.dart';
 import '../models/server_list.dart';
 import '../models/tls_policy.dart';
@@ -59,12 +61,14 @@ class AutoHubCandidateConfigBuilder {
       final canonicalNodes = parsed.nodes
           .where((node) => !node.isGroup && !node.isAddressless)
           .toList(growable: false);
-      final parsedTags = <String>{};
+      final parsedOutboundHashes = <String>{};
       for (final node in canonicalNodes) {
-        if (!parsedTags.add(node.tag) ||
-            !canonicalSnapshot.nodeIdsByOutboundTag.containsKey(node.tag)) {
+        final outboundHash = _outboundSha256(node.rawSource);
+        if (!parsedOutboundHashes.add(outboundHash) ||
+            !canonicalSnapshot.nodeIdsByOutboundSha256
+                .containsKey(outboundHash)) {
           throw StateError(
-            'The official LxBox feed contains a duplicate or unmapped outbound.',
+            'The official LxBox feed contains a duplicate or unmapped outbound payload.',
           );
         }
       }
@@ -123,26 +127,29 @@ class AutoHubCandidateConfigBuilder {
 
     final built = await _subscriptions.buildProbeConfig(candidateLists: candidateLists);
     if (canonicalSnapshot != null) {
-      final seenCanonicalOutboundTags = <String>{};
+      final seenCanonicalOutboundHashes = <String>{};
       for (final entry in built.nodeByEmittedTag.entries) {
         if (!entry.key.startsWith(canonicalPrefix)) continue;
-        final originalTag = entry.value.tag;
-        final nodeId = canonicalSnapshot.nodeIdsByOutboundTag[originalTag];
-        if (nodeId == null || !seenCanonicalOutboundTags.add(originalTag)) {
+        final outboundHash = _outboundSha256(entry.value.rawSource);
+        final nodeId =
+            canonicalSnapshot.nodeIdsByOutboundSha256[outboundHash];
+        if (nodeId == null ||
+            !seenCanonicalOutboundHashes.add(outboundHash) ||
+            canonicalNodeIdsByEmittedTag.containsKey(entry.key)) {
           throw StateError(
-            'The official candidate tag-to-node_id mapping is missing or ambiguous.',
+            'The official candidate outbound-content identity mapping is missing or ambiguous.',
           );
         }
         canonicalNodeIdsByEmittedTag[entry.key] = nodeId;
       }
-      for (final entry in canonicalSnapshot.nodeIdsByOutboundTag.entries) {
-        if (!seenCanonicalOutboundTags.contains(entry.key)) {
+      for (final entry in canonicalSnapshot.nodeIdsByOutboundSha256.entries) {
+        if (!seenCanonicalOutboundHashes.contains(entry.key)) {
           canonicalUnmappedNodeIds[entry.value] =
               'verified_outbound_not_emitted_by_lxbox_builder';
         }
       }
       final mappedIds = canonicalNodeIdsByEmittedTag.values.toSet();
-      final unmappedExportedIds = canonicalSnapshot.nodeIdsByOutboundTag.values
+      final unmappedExportedIds = canonicalSnapshot.nodeIdsByOutboundSha256.values
           .where((id) => !mappedIds.contains(id))
           .toSet();
       if (mappedIds.length + unmappedExportedIds.length !=
@@ -239,6 +246,37 @@ class AutoHubCandidateConfigBuilder {
           Map.unmodifiable(canonicalNodeIdsByEmittedTag),
       canonicalUnmappedNodeIds: Map.unmodifiable(canonicalUnmappedNodeIds),
     );
+  }
+
+  String _outboundSha256(String rawSource) {
+    if (rawSource.trim().isEmpty) {
+      throw StateError('An official LxBox node has no original outbound payload.');
+    }
+    final decoded = jsonDecode(rawSource);
+    if (decoded is! Map) {
+      throw const FormatException('Official LxBox outbound source is not a JSON object.');
+    }
+    final normalized = <String, dynamic>{};
+    for (final entry in decoded.entries) {
+      if (entry.key is! String) {
+        throw const FormatException('Official LxBox outbound contains a non-string key.');
+      }
+      normalized[entry.key as String] = entry.value;
+    }
+    return sha256
+        .convert(utf8.encode(jsonEncode(_sortJson(normalized))))
+        .toString();
+  }
+
+  Object? _sortJson(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((key) => key.toString()).toList()..sort();
+      return {
+        for (final key in keys) key: _sortJson(value[key]),
+      };
+    }
+    if (value is List) return value.map(_sortJson).toList(growable: false);
+    return value;
   }
 
   String _uniqueTag(String base, Set<String> occupied) {
