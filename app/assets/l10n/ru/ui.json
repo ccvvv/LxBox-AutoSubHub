@@ -8890,5 +8890,8 @@
   },
   "Remove stored token": {
     "value": "Удалить сохранённый токен"
+  },
+  "github_pat_…": {
+    "value": "github_pat_…"
   }
 }
