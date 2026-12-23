@@ -136,6 +136,35 @@ class AutoHubPhoneReceiptService {
     final tunByTag = <String, Map<String, dynamic>>{
       for (final item in tunResults) item['tag'].toString(): item,
     };
+    final preTunPassedTags = preTunResults
+        .where((item) => item['passed_pre_tun'] == true)
+        .map((item) => item['tag'].toString())
+        .toSet();
+    if (!tunByTag.keys.toSet().containsAll(preTunPassedTags)) {
+      throw StateError(
+        'Stage 6 did not produce a terminal result for every pre-TUN survivor; receipt upload is blocked.',
+      );
+    }
+    bool isStage6InfrastructureFailure(Map<String, dynamic> item) {
+      final error = item['error']?.toString() ?? '';
+      return const [
+        'Stage 6 requires VPN mode with an Android TUN inbound',
+        'Could not establish expected outbound IP',
+        'Expected outbound IP is unavailable',
+        'traffic did not emerge through its selected candidate',
+        'TUN egress changed during download',
+        'selector did not confirm candidate selection',
+      ].any(error.contains);
+    }
+    final survivorTunResults = preTunPassedTags
+        .map((tag) => tunByTag[tag]!)
+        .toList(growable: false);
+    if (survivorTunResults.isNotEmpty &&
+        survivorTunResults.every(isStage6InfrastructureFailure)) {
+      throw StateError(
+        'Stage 6 failed at the VPN/TUN routing or attribution layer for every survivor. Receipt upload is blocked to avoid pruning untested nodes.',
+      );
+    }
     final receiptResults = <Map<String, dynamic>>[];
     for (final entry in nodeIdsByName.entries) {
       final tag = tagsByName[entry.key]!;
