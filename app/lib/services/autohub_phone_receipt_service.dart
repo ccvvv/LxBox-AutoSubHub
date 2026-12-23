@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-/// Builds and uploads the exact three-file receipt bundle consumed by
+/// Builds and uploads the four-file receipt bundle consumed by
 /// AutoSubHub's finalize-phone-receipt workflow.
 ///
 /// A receipt is created only for the canonical published candidate snapshot.
@@ -317,8 +317,8 @@ class AutoHubPhoneReceiptService {
     }
   }
 
-  /// Upload all three files in one Git commit. The pending local bundle is
-  /// removed only after the remote branch and all three blob SHAs are verified.
+  /// Upload both receipt records and their exact snapshot files in one Git commit. The pending local bundle is
+  /// removed only after the remote branch and all four blob SHAs are verified.
   Future<void> uploadPendingReceipt(String token) async {
     final credential = token.trim();
     if (credential.isEmpty) throw ArgumentError('A GitHub token is required.');
