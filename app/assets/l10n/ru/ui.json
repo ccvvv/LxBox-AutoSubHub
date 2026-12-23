@@ -8756,9 +8756,6 @@
   "Test %d passed nodes with Stage 6 workers": {
     "value": "Проверить %d прошедших узлов рабочими процессами этапа 6"
   },
-  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results stay on this phone; no receipt upload or subscription modification.": {
-    "value": "Автоматическая проверка в шесть этапов: TCP → Sing-box → приложения → стриминг → загрузка через прокси → загрузка через реальный VPN/TUN. На этапе 6 используется один Android VPNService/TUN и одно ядро sing-box с 10 параллельными исполнителями. У каждого исполнителя свой селектор и диапазон исходных портов, поэтому его TCP-трафик направляется через соответствующий узел без переключения видимого VPN-узла. Для каждого результата проверяется IP выхода до и после полной загрузки 5 МиБ; жёсткий лимит — 10 секунд, минимум — 512 КиБ/с. После каждой партии из 1000 узлов восстанавливаются исходная конфигурация VPN и выбранный узел. Результаты остаются на этом телефоне; загрузка отчётов и изменение подписки не выполняются."
-  },
   "Stage 6 real VPN/TUN results: %d / %d passed": {
     "value": "Результаты этапа 6 (реальный VPN/TUN): пройдено %d / %d"
   },
