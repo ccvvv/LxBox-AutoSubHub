@@ -417,7 +417,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(
-          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results stay on this phone; no receipt upload or subscription modification."),
+          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results are saved locally first; a complete validated receipt can be manually uploaded to AutoSubHub. Upload does not directly modify subscriptions."),
         ),
         const SizedBox(height: 12),
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
