@@ -239,6 +239,41 @@ class AutoHubPhoneReceiptService {
       });
     }
 
+    final preTunReceipt = <String, dynamic>{
+      'schema_version': 1,
+      'status': 'pre_tun_completed',
+      'stage': 'stages_1_to_5',
+      'candidate_commit': candidateCommit,
+      'candidate_commits': [candidateCommit],
+      'candidate_sha256': candidateHash,
+      'queue_candidate_count': receiptResults.length,
+      'receipt_candidate_count': receiptResults.length,
+      'completed_at': DateTime.now().toUtc().toIso8601String(),
+      'results': [
+        for (final entry in nodeIdsByName.entries)
+          () {
+            final tag = tagsByName[entry.key]!;
+            final pre = preByTag[tag]!;
+            return {
+              'node_id': entry.value,
+              'status': pre['passed_pre_tun'] == true ? 'passed' : 'failed',
+              'failed_stage': pre['stage']?.toString() ?? '',
+              'error': pre['detail']?.toString() ?? '',
+              'tcp_status': pre['tcp_status']?.toString() ?? 'not_run',
+              'proxy_passed': pre['proxy_passed'] == true,
+              'applications_passed': pre['applications_passed'] == true,
+              'streaming_passed': pre['streaming_passed'] == true,
+              'proxy_download_passed': pre['download_passed'] == true,
+              'proxy_download_bytes': pre['bytes'] ?? 0,
+              'proxy_download_elapsed_ms': pre['elapsed_ms'] ?? 0,
+              'proxy_download_speed_bps': pre['speed_bps'] ?? 0,
+              'tested_at': pre['tested_at']?.toString() ??
+                  DateTime.now().toUtc().toIso8601String(),
+            };
+          }(),
+      ],
+    };
+
     final receipt = <String, dynamic>{
       'schema_version': 1,
       'status': 'completed',
@@ -261,6 +296,7 @@ class AutoHubPhoneReceiptService {
     await temp.writeAsString(jsonEncode({
       'candidate_yaml': sourceBody,
       'manifest_json': manifestBody,
+      'pre_tun_receipt_json': jsonEncode(preTunReceipt),
       'receipt_json': jsonEncode(receipt),
       'candidate_commit': candidateCommit,
       'candidate_sha256': candidateHash,
@@ -291,8 +327,10 @@ class AutoHubPhoneReceiptService {
 
     final candidateYaml = pending['candidate_yaml']?.toString();
     final manifestJson = pending['manifest_json']?.toString();
+    final preTunReceiptJson = pending['pre_tun_receipt_json']?.toString();
     final receiptJson = pending['receipt_json']?.toString();
-    if (candidateYaml == null || manifestJson == null || receiptJson == null) {
+    if (candidateYaml == null || manifestJson == null ||
+        preTunReceiptJson == null || receiptJson == null) {
       throw StateError('The saved receipt bundle is incomplete.');
     }
 
@@ -384,6 +422,7 @@ class AutoHubPhoneReceiptService {
       }
 
       final blobs = await Future.wait([
+        createBlob(preTunReceiptJson),
         createBlob(receiptJson),
         createBlob(candidateYaml),
         createBlob(manifestJson),
@@ -391,9 +430,10 @@ class AutoHubPhoneReceiptService {
       final tree = await requestJson('POST', '/git/trees', body: {
         'base_tree': baseTree,
         'tree': [
-          {'path': 'receipts/latest.json', 'mode': '100644', 'type': 'blob', 'sha': blobs[0]},
-          {'path': 'receipts/candidate.yaml', 'mode': '100644', 'type': 'blob', 'sha': blobs[1]},
-          {'path': 'receipts/manifest.json', 'mode': '100644', 'type': 'blob', 'sha': blobs[2]},
+          {'path': 'receipts/pre-tun.json', 'mode': '100644', 'type': 'blob', 'sha': blobs[0]},
+          {'path': 'receipts/latest.json', 'mode': '100644', 'type': 'blob', 'sha': blobs[1]},
+          {'path': 'receipts/candidate.yaml', 'mode': '100644', 'type': 'blob', 'sha': blobs[2]},
+          {'path': 'receipts/manifest.json', 'mode': '100644', 'type': 'blob', 'sha': blobs[3]},
         ],
       });
       final treeSha = tree['sha']?.toString();
@@ -416,6 +456,7 @@ class AutoHubPhoneReceiptService {
           throw StateError('The remote receipt branch did not confirm the uploaded commit.');
         }
         final paths = [
+          'receipts/pre-tun.json',
           'receipts/latest.json',
           'receipts/candidate.yaml',
           'receipts/manifest.json',
