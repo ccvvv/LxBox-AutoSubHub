@@ -8438,7 +8438,7 @@
   "Phone receipt upload": {
     "value": "手机回执上传"
   },
-  "The app first validates and saves the complete six-stage receipt locally. Upload is manual; the GitHub token is used only for this upload and is not saved.": {
+  "The app saves both the Stage 1–5 checkpoint receipt and the complete Stage 1–6 final receipt locally. They are uploaded together manually; the GitHub token is used only for this upload and is not saved.": {
     "value": "应用先验证并在本机保存六阶段完整回执，再由你手动上传。GitHub Token 仅用于本次上传，不会保存。"
   },
   "A complete receipt is saved locally and ready for manual upload.": {
@@ -8479,5 +8479,8 @@
   },
   "To create a backend-consumable receipt, add and select only this official candidate source:": {
     "value": "要生成后端可消费的回执，请添加并且只选择这个官方候选源："
+  },
+  "The app saves both the Stage 1–5 checkpoint receipt and the complete Stage 1–6 final receipt locally. They are uploaded together manually; the GitHub token is used only for this upload and is not saved.": {
+    "value": "应用会先在本机保存第一至第五阶段的阶段回执，以及包含第一至第六阶段的最终完整回执。两份回执会一起手动上传；GitHub Token 仅用于本次上传，不会保存。"
   }
 }
