@@ -8411,9 +8411,6 @@
   "Test %d passed nodes with Stage 6 workers": {
     "value": "使用第六阶段工作线程测试 %d 个通过筛选的节点"
   },
-  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results stay on this phone; no receipt upload or subscription modification.": {
-    "value": "自动六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 真实 VPN/TUN 下载。第 6 阶段使用一个 Android VPNService/TUN 和一个 sing-box 核心，最多 10 个 worker 并发运行。每个 worker 拥有独立 selector 和源端口范围，其 TCP 流量会路由到对应候选节点，不切换界面上当前 VPN 节点。每个结果都会在完整下载 5 MiB 前后核验出口 IP，硬超时 10 秒，最低速度 512 KiB/s。每批 1000 个节点结束后恢复原 VPN 配置和选中节点。结果仅保存在本机，不上传回执，也不修改订阅。"
-  },
   "Stage 6 real VPN/TUN results: %d / %d passed": {
     "value": "第 6 阶段真实 VPN/TUN 结果：通过 %d / %d"
   },
@@ -8431,9 +8428,6 @@
   },
   "This stage accepts only nodes that passed all five upstream gates. One Android VPNService/TUN and one sing-box core run up to 10 concurrent workers. Each worker uses its own selector and source-port range, so its TCP traffic is routed to its candidate without switching the visible VPN node.": {
     "value": "本阶段只接收通过前五个阶段全部门槛的节点。一个 Android VPNService/TUN 和一个 sing-box 核心最多同时运行 10 个 worker。每个 worker 使用独立 selector 和源端口范围，将 TCP 流量路由到自己的候选节点，不切换界面上当前 VPN 节点。"
-  },
-  "Results are saved locally first; a complete validated receipt can be manually uploaded to AutoSubHub. Upload does not directly modify subscriptions.": {
-    "value": "结果会先保存在本机；完整回执验证通过后可手动上传到 AutoSubHub。上传本身不会直接修改订阅。"
   },
   "Phone receipt upload": {
     "value": "手机回执上传"
@@ -8479,5 +8473,8 @@
   },
   "The app saves both the Stage 1–5 checkpoint receipt and the complete Stage 1–6 final receipt locally. They are uploaded together manually; the GitHub token is used only for this upload and is not saved.": {
     "value": "应用会先在本机保存第一至第五阶段的阶段回执，以及包含第一至第六阶段的最终完整回执。两份回执会一起手动上传；GitHub Token 仅用于本次上传，不会保存。"
+  },
+  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results are saved locally first; a complete validated receipt can be manually uploaded to AutoSubHub. Upload does not directly modify subscriptions.": {
+    "value": "自动执行六阶段筛选：TCP → Sing-box → 应用站点 → 流媒体 → 代理下载 → 真实 VPN/TUN 下载。第六阶段使用一个 Android VPNService/TUN 和一个 sing-box 核心，最多 10 个 worker 并发运行。每个 worker 拥有独立 selector 和源端口范围，其 TCP 流量会路由到对应候选节点，不切换界面上当前 VPN 节点。每个结果都会在完整下载 5 MiB 前后核验出口 IP，硬超时 10 秒，最低速度 512 KiB/s。每批 1000 个节点结束后恢复原 VPN 配置和选中节点。结果先保存在本机；完整回执验证通过后可手动上传到 AutoSubHub。上传不会直接修改订阅。"
   }
 }
