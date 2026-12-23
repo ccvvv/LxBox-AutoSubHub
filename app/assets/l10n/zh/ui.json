@@ -8438,9 +8438,6 @@
   "Phone receipt upload": {
     "value": "手机回执上传"
   },
-  "The app saves both the Stage 1–5 checkpoint receipt and the complete Stage 1–6 final receipt locally. They are uploaded together manually; the GitHub token is used only for this upload and is not saved.": {
-    "value": "应用先验证并在本机保存六阶段完整回执，再由你手动上传。GitHub Token 仅用于本次上传，不会保存。"
-  },
   "A complete receipt is saved locally and ready for manual upload.": {
     "value": "完整回执已保存在本机，可以手动上传。"
   },
