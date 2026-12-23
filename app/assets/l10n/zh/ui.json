@@ -8476,5 +8476,8 @@
   },
   "Upload complete receipt": {
     "value": "上传完整回执"
+  },
+  "To create a backend-consumable receipt, add and select only this official candidate source:": {
+    "value": "要生成后端可消费的回执，请添加并且只选择这个官方候选源："
   }
 }
