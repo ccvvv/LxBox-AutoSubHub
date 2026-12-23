@@ -483,6 +483,8 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         const SizedBox(height: 12),
         Text(getLocalText.s("Phone receipt upload"), style: Theme.of(context).textTheme.titleSmall),
         Text(getLocalText.s("The app first validates and saves the complete six-stage receipt locally. Upload is manual; the GitHub token is used only for this upload and is not saved.")),
+        Text(getLocalText.s("To create a backend-consumable receipt, add and select only this official candidate source:")),
+        SelectableText(AutoHubPhoneReceiptService.candidateUrl),
         if (_receiptPending) ...[
           const SizedBox(height: 8),
           TextField(
