@@ -143,6 +143,18 @@ class AutoHubSubscriptionSourceRepository {
     );
   }
 
+  /// Return the exact cached HTTP response bytes as UTF-8 text. Receipt
+  /// creation uses this to prove the tested source is byte-for-byte identical
+  /// to the backend's published candidate snapshot.
+  Future<String> readCachedBody(String sourceId) async {
+    final directory = await _directory;
+    final file = File('${directory.path}/$sourceId.body');
+    if (!file.existsSync()) {
+      throw StateError('This source has no locally cached subscription snapshot.');
+    }
+    return file.readAsString(encoding: utf8);
+  }
+
   Future<void> _saveIndex(List<AutoHubSubscriptionSource> sources) async {
     final prefs = await _prefs;
     await prefs.setString(

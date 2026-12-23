@@ -2,13 +2,12 @@ import '../controllers/home_controller.dart';
 import '../vpn/cc_channel.dart';
 import '../controllers/subscription_controller.dart';
 import 'autohub_candidate_config_builder.dart';
-import 'autohub_probe_handoff.dart';
 import 'autohub_temporary_config_session.dart';
 
 /// Process-wide owner for the immutable candidate snapshot and isolated probe
-/// core shared by stages 1–6. The worker-proxy Stage 6 path leaves the user's
-/// live VPN config and selector untouched. Legacy temporary-config recovery
-/// remains available for the separate manual install action.
+/// core used by stages 1–5. Stage 6 temporarily installs a single-TUN config
+/// with independent worker selectors and source-port routing, then restores
+/// the user's original VPN config and selected node.
 class AutoHubCandidateRuntime {
   AutoHubCandidateRuntime._();
 
@@ -28,22 +27,9 @@ class AutoHubCandidateRuntime {
   int? get activeProbeRunId => _probeRunId;
   List<int> get stage6WorkerPorts => _built?.workerPorts ?? const [];
   List<String> get stage6WorkerSelectorTags =>
-      _built?.workerSelectorTags ?? const [];
-
-  Future<bool> selectStage6WorkerNode({
-    required int runId,
-    required String selectorTag,
-    required String nodeTag,
-  }) {
-    if (_probeRunId != runId) {
-      throw StateError('The Stage 6 probe session is no longer active.');
-    }
-    return _probeChannel.probeSelectOutbound(
-      runId,
-      selectorTag: selectorTag,
-      nodeTag: nodeTag,
-    );
-  }
+      _built?.tunWorkerSelectorTags ?? const [];
+  List<String> get stage6WorkerSourcePortRanges =>
+      _built?.workerSourcePortRanges ?? const [];
 
   /// Build candidates and start the isolated libbox probe core. No VPN
   /// selector is read or modified and no TUN is created by this path.
@@ -102,41 +88,111 @@ class AutoHubCandidateRuntime {
     return started.runId;
   }
 
-  /// Legacy manual path: temporarily install the candidate config into the
-  /// real VPN core. The six-stage pipeline no longer calls this for Stage 6.
+  /// Install one live Android VPNService/TUN config for Stage 6. Every
+  /// worker selector is an independent sing-box group; its TCP source-port
+  /// range is routed to that selector by the single TUN inbound.
   Future<List<String>> activateForTun({required HomeController home}) async {
     final built = _built;
     if (built == null || _probeRunId != null) {
       throw StateError('Complete and stop the independent probe before Stage 6.');
     }
+    if (built.tunStage6ConfigJson.isEmpty ||
+        built.tunWorkerSelectorTags.isEmpty ||
+        built.tunWorkerSelectorTags.length != built.workerSourcePortRanges.length) {
+      throw StateError('The single-TUN worker routing config is incomplete.');
+    }
     final tunnelWasUp = home.state.tunnelUp;
-    final group = home.state.selectedGroup;
-    final originalNode = tunnelWasUp ? home.state.activeInGroup : null;
+    final selectedGroup = home.state.selectedGroup;
+    final group = selectedGroup == null || selectedGroup.isEmpty
+        ? null
+        : selectedGroup;
+    final originalNode = group != null ? home.state.activeInGroup : null;
     final sessionId = 'autohub-tun-${DateTime.now().microsecondsSinceEpoch}';
-    await _session.install(sessionId: sessionId, config: built.configJson,
-        liveMarker: built.configMarker, tunnelWasUp: tunnelWasUp);
+    await _session.install(
+      sessionId: sessionId,
+      config: built.tunStage6ConfigJson,
+      liveMarker: built.configMarker,
+      tunnelWasUp: tunnelWasUp,
+    );
     _home = home;
     _originalGroup = group;
     _originalNode = originalNode;
     _originalTunnelWasUp = tunnelWasUp;
-    final deadline = DateTime.now().add(const Duration(seconds: 20));
-    while (DateTime.now().isBefore(deadline) &&
-        (!home.state.tunnelUp || !built.candidateTags.any(home.state.nodes.contains))) {
+
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
+    Set<String> availableGroups = {};
+    while (DateTime.now().isBefore(deadline)) {
+      final groups = await _probeChannel.getGroups();
+      availableGroups = groups?.map((entry) => entry.tag).toSet() ?? {};
+      if (home.state.tunnelUp &&
+          built.tunWorkerSelectorTags.every(availableGroups.contains)) {
+        // Reloading the live config must not leave the visible VPN selector on
+        // a different member. Worker selectors are hidden groups; restore the
+        // user's original group/member once, before any worker starts.
+        if (group != null) {
+          if (!availableGroups.contains(group)) {
+            await restore();
+            throw StateError('The candidate config did not retain the original VPN group.');
+          }
+          final groupStateDeadline =
+              DateTime.now().add(const Duration(seconds: 5));
+          while (DateTime.now().isBefore(groupStateDeadline) &&
+              home.state.selectedGroup != group) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+          if (home.state.selectedGroup != group) {
+            await restore();
+            throw StateError('The original VPN direction could not be preserved in the UI.');
+          }
+          if (originalNode != null) {
+            var originalGroupState = await _probeChannel.getGroup(group);
+            if (originalGroupState?.selected != originalNode) {
+              final restored = await _probeChannel.selectOutbound(group, originalNode);
+              if (!restored) {
+                await restore();
+                throw StateError('Could not preserve the original visible VPN node.');
+              }
+              originalGroupState = await _probeChannel.getGroup(group);
+              if (originalGroupState?.selected != originalNode) {
+                await restore();
+                throw StateError('The original VPN node selection was not confirmed after reload.');
+              }
+            }
+            final nodeStateDeadline =
+                DateTime.now().add(const Duration(seconds: 5));
+            while (DateTime.now().isBefore(nodeStateDeadline) &&
+                home.state.activeInGroup != originalNode) {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+            }
+            if (home.state.activeInGroup != originalNode) {
+              final synced = await home.selectInGroup(group, originalNode);
+              if (!synced || home.state.activeInGroup != originalNode) {
+                await restore();
+                throw StateError('The original VPN node could not be synchronized back to the visible selector.');
+              }
+            }
+          }
+        }
+        return built.candidateTags;
+      }
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
-    final liveTags = home.state.nodes.toSet();
-    final selectable = built.candidateTags.where(liveTags.contains).toList();
-    if (selectable.isEmpty) {
-      await restore();
-      throw StateError('Candidate nodes are not available in the active VPN group.');
+    await restore();
+    throw StateError(
+      'The live TUN started, but not all independent Stage 6 worker selectors became available.',
+    );
+  }
+
+  /// Change only this worker's selector in the active VPN core. This is not
+  /// HomeController.switchNode(): it never changes the user's visible group.
+  Future<bool> selectStage6TunWorkerNode({
+    required String selectorTag,
+    required String nodeTag,
+  }) async {
+    if (!_session.hasSession) {
+      throw StateError('The live Stage 6 TUN session is not active.');
     }
-    final activeGroup = home.state.selectedGroup;
-    if (activeGroup == null || activeGroup.isEmpty) {
-      await restore();
-      throw StateError('The candidate VPN started, but no selectable VPN group was reported.');
-    }
-    AutoHubProbeHandoff.instance.rebindGroup(activeGroup);
-    return selectable;
+    return _probeChannel.selectOutbound(selectorTag, nodeTag);
   }
 
   Future<List<String>> install({

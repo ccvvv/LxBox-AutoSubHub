@@ -2246,7 +2246,13 @@ class HomeController extends ChangeNotifier
   /// Вызывается из стрима И из `reloadProxies` (pull-refresh / после switchNode).
   @override
   void _applyGroups(List<CcGroup> ccGroups) {
-    _usageGroups(ccGroups);
+    // Stage 6 worker selectors are internal routing handles, not user
+    // directions. Keep them out of the visible group list and selector UI;
+    // the Stage 6 runtime accesses them directly through CcChannel.
+    final visibleGroups = ccGroups
+        .where((group) => !group.tag.startsWith('ah_stage6_tun_selector_'))
+        .toList(growable: false);
+    _usageGroups(visibleGroups);
     // §251 — снапшот «тег группы → её текущий выбор» для fold'а
     // «селектор (выбор)» в routing-строках и пикере detour. Все группы
     // (selector + urltest): detour-ссылка может указывать и на двойник.
@@ -2255,12 +2261,12 @@ class HomeController extends ChangeNotifier
     // мы бы нарушили контракт `selectedOf` («null = выбор неизвестен») и
     // цепочка §258 нарисовала бы хоп с пустым тегом.
     SelectorInfo.I.setGroups({
-      for (final g in ccGroups)
+      for (final g in visibleGroups)
         if (g.selected.isNotEmpty) g.tag: g.selected,
     });
     // Сначала фиксируем свежий снапшот в state, чтобы производные геттеры
     // (`selectorGroupTags`/`groupOf`) считали по новым данным.
-    var next = _state.copyWith(ccGroups: ccGroups);
+    var next = _state.copyWith(ccGroups: visibleGroups);
 
     final groups = next.selectorGroupTags
         .where((name) => name != 'GLOBAL')

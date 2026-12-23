@@ -3,30 +3,36 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'autohub_candidate_runtime.dart';
+import '../controllers/home_controller.dart';
 import '../vpn/cc_channel.dart';
+import 'autohub_candidate_runtime.dart';
 import 'autohub_probe_handoff.dart';
 
-/// Stage 6 downloads through independent worker-owned loopback proxy inbounds.
-///
-/// Each worker owns one selector and one inbound. The worker changes only its
-/// own selector, verifies egress through its own proxy, then downloads the
-/// complete payload before taking another node. No live VPN selector is used.
+/// Stage 6 runs up to ten independent workers through one Android VPNService
+/// and one sing-box TUN inbound. Each worker selects only its own selector and
+/// binds every TCP socket to its private source-port range; sing-box routes
+/// that range to the matching selector. No global VPN node switching occurs.
 class AutoHubTunStageRunner {
   static bool _stage6Running = false;
+  static const int _workerLimit = 10;
   static const int _downloadBytes = 5 * 1024 * 1024;
+  static const int _minimumSpeedBps = 512 * 1024;
   static const Duration _downloadDeadline = Duration(seconds: 10);
+  static const Duration _connectDeadline = Duration(seconds: 5);
   static const Duration _egressDeadline = Duration(seconds: 5);
+  static const int _egressConcurrency = 20;
   static const String _downloadUrl =
       'https://speed.cloudflare.com/__down?bytes=$_downloadBytes';
   static const String _egressUrl = 'https://api64.ipify.org?format=json';
+  static const String _downloadProbeUrl = 'https://speed.cloudflare.com/__down?bytes=1';
+  static const String _egressHost = 'api64.ipify.org';
+  static const String _downloadHost = 'speed.cloudflare.com';
 
   Future<List<Map<String, dynamic>>> run({
+    required HomeController home,
     required int probeRunId,
     required int handoffRunId,
     required List<String> candidateTags,
-    required List<int> workerPorts,
-    required List<String> workerSelectorTags,
     void Function(String tag, int index, int total)? onProgress,
     void Function(int completed, int passed, int failed, int total)? onStageProgress,
     void Function(Map<String, dynamic> result)? onNodeCompleted,
@@ -34,44 +40,71 @@ class AutoHubTunStageRunner {
         onNodeProgress,
   }) async {
     if (_stage6Running) {
-      throw StateError('A Stage 6 worker batch is already active.');
+      throw StateError('A single-TUN Stage 6 batch is already active.');
     }
     _stage6Running = true;
+    final runtime = AutoHubCandidateRuntime.instance;
     try {
       final handoff = AutoHubProbeHandoff.instance;
       if (handoff.runId != handoffRunId || !handoff.preTunCompleted) {
-        throw StateError('Stage 1–5 handoff changed before Stage 6.');
+        throw StateError('Stage 1–5 handoff changed before real VPN/TUN Stage 6.');
       }
-      if (AutoHubCandidateRuntime.instance.activeProbeRunId != probeRunId) {
+      if (runtime.activeProbeRunId != probeRunId) {
         throw StateError('The isolated sing-box probe core is not active for Stage 6.');
       }
-  
       final eligible = handoff.passedNodeTags.toSet();
-      final candidates = candidateTags
-          .where((tag) => eligible.contains(tag))
-          .toList(growable: false);
+      final candidates = candidateTags.where(eligible.contains).toList(growable: false);
       if (candidates.isEmpty) {
         throw StateError('No nodes passed all five upstream stages.');
       }
-  
-      final workerCount = math.min(
-        candidates.length,
-        math.min(
-          10,
-          math.min(workerPorts.length, workerSelectorTags.length),
-        ),
-      );
-      if (workerCount <= 0) {
-        throw StateError('No Stage 6 worker proxy endpoints are configured.');
+
+      // A proxy-only VPN mode has no Android TUN inbound. Keep stages 1–5
+      // usable, but report Stage 6 as failed rather than silently testing
+      // outside the VPN or aborting the remaining 1000-node batches.
+      if (runtime.stage6WorkerSelectorTags.isEmpty ||
+          runtime.stage6WorkerSourcePortRanges.isEmpty) {
+        final unavailable = <Map<String, dynamic>>[];
+        onStageProgress?.call(0, 0, 0, candidates.length);
+        for (var index = 0; index < candidates.length; index++) {
+          final tag = candidates[index];
+          onProgress?.call(tag, index + 1, candidates.length);
+          final result = _failure(
+            tag,
+            'Stage 6 requires VPN mode with an Android TUN inbound; the current config has none.',
+          );
+          unavailable.add(result);
+          onNodeCompleted?.call(result);
+          onStageProgress?.call(index + 1, 0, index + 1, candidates.length);
+        }
+        return unavailable;
       }
-  
+
+      // Attribute each candidate and capture the exact destination IPs used
+      // by the probe core. The live TUN sockets reuse those IPs, retaining the
+      // original URI hostname for HTTP Host and TLS SNI; no DNS query is needed
+      // after the TUN handoff.
+      final expectedEgress = <String, _ExpectedEgress>{};
+      final attributionErrors = <String, String>{};
+      for (var offset = 0; offset < candidates.length; offset += _egressConcurrency) {
+        final end = (offset + _egressConcurrency).clamp(0, candidates.length).toInt();
+        await Future.wait([
+          for (final tag in candidates.sublist(offset, end))
+            () async {
+              try {
+                expectedEgress[tag] = await _readOutboundReference(tag, probeRunId);
+              } catch (error) {
+                attributionErrors[tag] =
+                    'Could not establish expected outbound IP: $error';
+              }
+            }(),
+        ]);
+      }
+
       final results = List<Map<String, dynamic>?>.filled(candidates.length, null);
-      var nextIndex = 0;
       var completed = 0;
       var passed = 0;
       var failed = 0;
       onStageProgress?.call(0, 0, 0, candidates.length);
-  
       void record(int index, Map<String, dynamic> result) {
         results[index] = result;
         completed++;
@@ -83,134 +116,232 @@ class AutoHubTunStageRunner {
         onNodeCompleted?.call(result);
         onStageProgress?.call(completed, passed, failed, candidates.length);
       }
-  
-      Future<void> workerLoop(int worker) async {
-        while (true) {
-          final index = nextIndex++;
-          if (index >= candidates.length) return;
-          final tag = candidates[index];
-          onProgress?.call(tag, index + 1, candidates.length);
-  
-          Map<String, dynamic> result;
-          try {
-            result = await _testOne(
-              worker: worker,
-              tag: tag,
-              runId: probeRunId,
-              selectorTag: workerSelectorTags[worker],
-              port: workerPorts[worker],
-              onProgress: (bytes, elapsedMs, speedBps) {
-                onNodeProgress?.call(worker, tag, bytes, elapsedMs, speedBps);
-              },
-            );
-          } catch (error) {
-            result = _failure(tag, 'Worker error: $error');
-          }
-          record(index, result);
+
+      // Do not interrupt the user's VPN when no candidate has a trustworthy
+      // reference egress IP.
+      if (expectedEgress.isEmpty) {
+        for (var i = 0; i < candidates.length; i++) {
+          final tag = candidates[i];
+          onProgress?.call(tag, i + 1, candidates.length);
+          record(i, _failure(
+            tag,
+            attributionErrors[tag] ?? 'Expected outbound IP is unavailable.',
+          ));
         }
+        return [for (final result in results) ?result];
       }
-  
-      await Future.wait([
-        for (var worker = 0; worker < workerCount; worker++) workerLoop(worker),
-      ]);
-  
-      if (AutoHubCandidateRuntime.instance.activeProbeRunId != probeRunId) {
-        throw StateError('The Stage 6 probe core stopped during the worker batch.');
+
+      await runtime.stopProbe();
+      try {
+        final selectable = (await runtime.activateForTun(home: home)).toSet();
+        final selectors = runtime.stage6WorkerSelectorTags;
+        final ranges = runtime.stage6WorkerSourcePortRanges;
+        final workerCount = math.min(
+          candidates.length,
+          math.min(_workerLimit, math.min(selectors.length, ranges.length)),
+        );
+        if (workerCount <= 0 || selectable.isEmpty) {
+          throw StateError('No independent TUN worker routes were activated.');
+        }
+
+        final portFactories = <_WorkerSocketFactory>[
+          for (var worker = 0; worker < workerCount; worker++)
+            _WorkerSocketFactory(sourcePortRange: ranges[worker]),
+        ];
+        var nextIndex = 0;
+
+        Future<void> workerLoop(int worker) async {
+          final selectorTag = selectors[worker];
+          final socketFactory = portFactories[worker];
+          while (true) {
+            // This increment is synchronous on the Dart isolate, so every
+            // candidate is claimed by exactly one worker.
+            final index = nextIndex++;
+            if (index >= candidates.length) return;
+            final tag = candidates[index];
+            onProgress?.call(tag, index + 1, candidates.length);
+
+            final attributionError = attributionErrors[tag];
+            if (attributionError != null) {
+              record(index, _failure(tag, attributionError));
+              continue;
+            }
+
+            HttpClient? client;
+            try {
+              final selected = await runtime.selectStage6TunWorkerNode(
+                selectorTag: selectorTag,
+                nodeTag: tag,
+              );
+              if (!selected) {
+                record(index, _failure(
+                  tag,
+                  'Worker $worker selector did not confirm candidate selection.',
+                ));
+                continue;
+              }
+
+              // A new client is used for every candidate, but its worker-owned
+              // allocator advances through a range to avoid TIME_WAIT reuse.
+              // DIRECT plus connectionFactory prevents proxy fallback.
+              client = HttpClient()
+                ..connectionTimeout = _connectDeadline
+                ..idleTimeout = _downloadDeadline
+                ..connectionFactory = socketFactory.connect
+                ..findProxy = (_) => 'DIRECT';
+
+              final expected = expectedEgress[tag]!;
+              socketFactory.remoteAddresses = {
+                _egressHost: expected.egressAddress,
+                _downloadHost: expected.downloadAddress,
+              };
+              final egressBefore = await _readEgressIp(client);
+              if (egressBefore != expected.ip) {
+                record(index, _failure(
+                  tag,
+                  'Worker $worker traffic did not emerge through its selected candidate (egress IP mismatch).',
+                ));
+                continue;
+              }
+
+              final download = await _download(
+                client,
+                worker,
+                tag,
+                onNodeProgress,
+              );
+              if (download['passed_tun'] != true) {
+                record(index, download);
+                continue;
+              }
+
+              final egressAfter = await _readEgressIp(client);
+              if (egressAfter != expected.ip || egressBefore != egressAfter) {
+                record(index, _failure(
+                  tag,
+                  'Worker $worker TUN egress changed during download; result discarded.',
+                  elapsedMs: download['elapsed_ms'] as int? ?? 0,
+                  bytes: download['bytes'] as int? ?? 0,
+                  speedBps: download['speed_bps'] as int? ?? 0,
+                ));
+                continue;
+              }
+              record(index, download);
+            } catch (error) {
+              record(index, _failure(tag, 'Worker $worker TUN test failed: $error'));
+            } finally {
+              client?.close(force: true);
+            }
+          }
+        }
+
+        // All worker loops are live together. Each owns a selector and a
+        // non-overlapping source-port range inside the same TUN.
+        await Future.wait([
+          for (var worker = 0; worker < workerCount; worker++)
+            workerLoop(worker),
+        ]);
+      } finally {
+        // Restore the saved config before bringing the no-TUN probe core back.
+        await runtime.restore();
+        await runtime.restartProbe();
       }
-      return [
-        for (final result in results) ?result,
-      ];
-  
-  
+      return [for (final result in results) ?result];
     } finally {
       _stage6Running = false;
     }
   }
 
-  Future<Map<String, dynamic>> _testOne({
-    required int worker,
-    required String tag,
-    required int runId,
-    required String selectorTag,
-    required int port,
-    required void Function(int bytes, int elapsedMs, int speedBps) onProgress,
-  }) async {
-    final runtime = AutoHubCandidateRuntime.instance;
-    final client = HttpClient()
-      ..connectionTimeout = _downloadDeadline
-      ..idleTimeout = _downloadDeadline
-      ..findProxy = (_) => 'PROXY 127.0.0.1:$port';
-
-    try {
-      final selected = await runtime.selectStage6WorkerNode(
-        runId: runId,
-        selectorTag: selectorTag,
-        nodeTag: tag,
-      );
-      if (!selected) return _failure(tag, 'Worker selector did not confirm node selection.');
-
-      // Both checks use this worker's private inbound. Matching IPs before and
-      // after the transfer prove that the worker's route did not drift.
-      final expectedEgress = await _readOutboundEgressIp(tag, runId);
-      final egressBefore = await _readEgressIp(client);
-      if (egressBefore != expectedEgress) {
-        return _failure(tag, 'Worker proxy egress does not match the selected outbound.');
-      }
-      final download = await _download(client, tag, onProgress);
-      if (download['passed_tun'] != true) return download;
-      final egressAfter = await _readEgressIp(client);
-      if (egressAfter != expectedEgress || egressBefore != egressAfter) {
-        return _failure(
-          tag,
-          'Worker egress changed during download; result discarded.',
-          elapsedMs: download['elapsed_ms'] as int? ?? 0,
-          bytes: download['bytes'] as int? ?? 0,
-        );
-      }
-      return download;
-    } catch (error) {
-      return _failure(tag, 'Egress/selection verification failed: $error');
-    } finally {
-      client.close(force: true);
-    }
-  }
-
-  Future<String> _readOutboundEgressIp(String tag, int runId) async {
-    final result = await CcChannel.instance.probeGetUrl(
+  Future<_ExpectedEgress> _readOutboundReference(
+    String tag,
+    int runId,
+  ) async {
+    final egress = await CcChannel.instance.probeGetUrl(
       tag,
       runId: runId,
       link: _egressUrl,
       timeoutMs: _egressDeadline.inMilliseconds,
       maxBytes: 1024,
-      userAgent: 'LXBox-AutoSubHub-Worker-Attribution/1',
+      userAgent: 'LXBox-AutoSubHub-TUN-Attribution/2',
     );
-    if (!result.ok || result.status != HttpStatus.ok || result.truncated) {
-      throw StateError('Selected outbound egress lookup failed: HTTP ${result.status} ${result.error}');
+    if (!egress.ok || egress.status != HttpStatus.ok || egress.truncated) {
+      throw StateError(
+        'Probe egress lookup failed: HTTP ${egress.status} ${egress.error}',
+      );
     }
-    return _parseEgressIp(result.content);
+
+    // Resolve the download endpoint through the same candidate. Reusing this
+    // exact address in the TUN phase avoids OS-DNS family/answer differences.
+    final download = await CcChannel.instance.probeGetUrl(
+      tag,
+      runId: runId,
+      link: _downloadProbeUrl,
+      timeoutMs: _egressDeadline.inMilliseconds,
+      maxBytes: 1024,
+      userAgent: 'LXBox-AutoSubHub-TUN-Attribution/2',
+    );
+    if (!download.ok || download.status != HttpStatus.ok || download.truncated) {
+      throw StateError(
+        'Probe download-endpoint lookup failed: HTTP ${download.status} ${download.error}',
+      );
+    }
+
+    final egressAddress = _parseRemoteAddress(egress.remoteAddr);
+    final downloadAddress = _parseRemoteAddress(download.remoteAddr);
+    if (egressAddress == null || downloadAddress == null) {
+      throw StateError('Probe core did not report a usable destination IP.');
+    }
+    return _ExpectedEgress(
+      ip: _parseEgressIp(egress.content),
+      egressAddress: egressAddress,
+      downloadAddress: downloadAddress,
+    );
+  }
+
+  InternetAddress? _parseRemoteAddress(String raw) {
+    var host = raw.trim();
+    if (host.startsWith('[')) {
+      final close = host.indexOf(']');
+      if (close > 0) host = host.substring(1, close);
+    } else {
+      final lastColon = host.lastIndexOf(':');
+      if (lastColon > 0 && host.indexOf(':') == lastColon &&
+          int.tryParse(host.substring(lastColon + 1)) != null) {
+        host = host.substring(0, lastColon);
+      }
+    }
+    return InternetAddress.tryParse(host);
   }
 
   String _parseEgressIp(String body) {
     final decoded = jsonDecode(body);
     final rawIp = decoded is Map ? decoded['ip']?.toString() : null;
     final ip = rawIp == null ? null : InternetAddress.tryParse(rawIp.trim());
-    if (ip == null || ip.isLoopback || ip.address == '0.0.0.0' || ip.address == '::') {
+    if (ip == null ||
+        ip.isLoopback ||
+        ip.address == '0.0.0.0' ||
+        ip.address == '::') {
       throw StateError('Egress lookup returned an invalid IP.');
     }
     return ip.address;
   }
 
   Future<String> _readEgressIp(HttpClient client) async {
-    final request = await client.getUrl(Uri.parse(_egressUrl))
+    final request = await client
+        .getUrl(Uri.parse(_egressUrl))
         .timeout(_egressDeadline);
-    request.followRedirects = false;
+    request
+      ..followRedirects = false
+      ..persistentConnection = false;
     request.headers
       ..set(HttpHeaders.cacheControlHeader, 'no-cache, no-store')
       ..set(HttpHeaders.acceptEncodingHeader, 'identity')
-      ..set(HttpHeaders.userAgentHeader, 'LXBox-AutoSubHub-Worker-Route/1');
+      ..set(HttpHeaders.userAgentHeader, 'LXBox-AutoSubHub-Single-TUN/2');
     final response = await request.close().timeout(_egressDeadline);
     if (response.statusCode != HttpStatus.ok) {
-      throw StateError('Worker egress check returned HTTP ${response.statusCode}.');
+      throw StateError(
+        'TUN egress check returned HTTP ${response.statusCode}.',
+      );
     }
     final body = await utf8.decoder.bind(response).join().timeout(_egressDeadline);
     return _parseEgressIp(body);
@@ -218,76 +349,89 @@ class AutoHubTunStageRunner {
 
   Future<Map<String, dynamic>> _download(
     HttpClient client,
+    int worker,
     String tag,
-    void Function(int bytes, int elapsedMs, int speedBps) onProgress,
+    void Function(int worker, String tag, int bytes, int elapsedMs, int speedBps)?
+        onProgress,
   ) async {
     var bytes = 0;
     var firstByteSeen = false;
     var timedOut = false;
     final stopwatch = Stopwatch();
-
     final operation = () async {
       final request = await client.getUrl(Uri.parse(_downloadUrl));
-      request.followRedirects = false;
+      request
+        ..followRedirects = false
+        ..persistentConnection = false;
       request.headers
         ..set(HttpHeaders.cacheControlHeader, 'no-cache, no-store')
         ..set(HttpHeaders.acceptEncodingHeader, 'identity')
-        ..set(HttpHeaders.userAgentHeader, 'LXBox-AutoSubHub-Stage6/1');
+        ..set(HttpHeaders.userAgentHeader, 'LXBox-AutoSubHub-Single-TUN/2');
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok) {
         return _failure(tag, 'HTTP ${response.statusCode}');
       }
-
       await for (final chunk in response) {
         if (chunk.isEmpty || timedOut) continue;
         if (!firstByteSeen) {
           firstByteSeen = true;
           stopwatch.start();
         }
-        final remaining = _downloadBytes - bytes;
-        bytes += math.min(remaining, chunk.length).toInt();
+        bytes += math.min(_downloadBytes - bytes, chunk.length).toInt();
         final elapsed = stopwatch.elapsedMilliseconds;
         final speed = elapsed <= 0 ? 0 : (bytes * 1000) ~/ elapsed;
-        onProgress(bytes, elapsed, speed);
+        onProgress?.call(worker, tag, bytes, elapsed, speed);
         if (bytes >= _downloadBytes) break;
       }
-
       if (firstByteSeen) stopwatch.stop();
       final elapsed = firstByteSeen
           ? stopwatch.elapsedMilliseconds.clamp(1, 1 << 31).toInt()
           : 0;
+      final speed = elapsed <= 0 ? 0 : (bytes * 1000) ~/ elapsed;
       if (bytes != _downloadBytes) {
         return _failure(
           tag,
           'Incomplete download: $bytes / $_downloadBytes bytes.',
           elapsedMs: elapsed,
           bytes: bytes,
+          speedBps: speed,
+        );
+      }
+      if (speed < _minimumSpeedBps) {
+        return _failure(
+          tag,
+          'Download speed below 512 KiB/s: $speed B/s.',
+          elapsedMs: elapsed,
+          bytes: bytes,
+          speedBps: speed,
         );
       }
       return {
         'tag': tag,
         'bytes': bytes,
         'elapsed_ms': elapsed,
-        'speed_bps': (bytes * 1000) ~/ elapsed,
+        'speed_bps': speed,
         'passed_tun': true,
         'error': '',
       };
     }();
 
     try {
+      // This deadline covers DNS-free socket connect, TLS, headers and the
+      // complete payload; the speed calculation itself starts at first byte.
       return await operation.timeout(_downloadDeadline);
     } on TimeoutException {
       timedOut = true;
       if (firstByteSeen) stopwatch.stop();
+      final elapsed = firstByteSeen ? stopwatch.elapsedMilliseconds : 0;
+      final speed = elapsed <= 0 ? 0 : (bytes * 1000) ~/ elapsed;
       return _failure(
         tag,
         '10-second hard timeout before the complete 5 MiB payload.',
-        elapsedMs: firstByteSeen ? stopwatch.elapsedMilliseconds : 0,
+        elapsedMs: elapsed,
         bytes: bytes,
+        speedBps: speed,
       );
-    } finally {
-      // The caller closes this task's HttpClient in its finally block. That
-      // force-closes the socket even if the timed-out stream has not unwound.
     }
   }
 
@@ -296,12 +440,97 @@ class AutoHubTunStageRunner {
     String error, {
     int elapsedMs = 0,
     int bytes = 0,
-  }) => {
+    int speedBps = 0,
+  }) =>
+      {
         'tag': tag,
         'bytes': bytes,
         'elapsed_ms': elapsedMs,
-        'speed_bps': 0,
+        'speed_bps': speedBps,
         'passed_tun': false,
         'error': error,
       };
+}
+
+class _ExpectedEgress {
+  const _ExpectedEgress({
+    required this.ip,
+    required this.egressAddress,
+    required this.downloadAddress,
+  });
+
+  final String ip;
+  final InternetAddress egressAddress;
+  final InternetAddress downloadAddress;
+}
+
+/// One worker's socket allocator. It cycles only within that worker's
+/// source-port block and reuses the exact endpoint IPs resolved by that same
+/// candidate's probe, avoiding DNS/family differences during the TUN phase.
+class _WorkerSocketFactory {
+  _WorkerSocketFactory({required String sourcePortRange}) {
+    final parts = sourcePortRange.split(':');
+    if (parts.length != 2) {
+      throw FormatException('Invalid worker source-port range: $sourcePortRange');
+    }
+    _firstPort = int.parse(parts[0]);
+    _lastPort = int.parse(parts[1]);
+    if (_firstPort < 1024 || _lastPort < _firstPort || _lastPort > 65535) {
+      throw FormatException('Unsafe worker source-port range: $sourcePortRange');
+    }
+  }
+
+  Map<String, InternetAddress> remoteAddresses = const {};
+  late final int _firstPort;
+  late final int _lastPort;
+  int _cursor = 0;
+
+  Future<ConnectionTask<Socket>> connect(
+    Uri uri,
+    String? proxyHost,
+    int? proxyPort,
+  ) async {
+    if (proxyHost != null || proxyPort != null) {
+      throw StateError('Stage 6 sockets must not use an HTTP proxy.');
+    }
+    final address = remoteAddresses[uri.host.toLowerCase()];
+    if (address == null) {
+      throw SocketException('No candidate-resolved address for ${uri.host}.');
+    }
+    final portCount = _lastPort - _firstPort + 1;
+    Object? lastError;
+    final attempts = math.min(portCount, 32);
+    final deadline = DateTime.now().add(AutoHubTunStageRunner._connectDeadline);
+    for (var attempt = 0; attempt < attempts; attempt++) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) break;
+      final attemptDeadline = DateTime.now().add(const Duration(seconds: 2));
+      final slot = _cursor++ % portCount;
+      final sourcePort = _firstPort + slot;
+      ConnectionTask<Socket>? task;
+      try {
+        final startRemaining = attemptDeadline.difference(DateTime.now());
+        task = await Socket.startConnect(
+          address,
+          uri.port,
+          sourcePort: sourcePort,
+        ).timeout(startRemaining < remaining ? startRemaining : remaining);
+        final socketRemaining = attemptDeadline.difference(DateTime.now());
+        final totalRemaining = deadline.difference(DateTime.now());
+        final socketTimeout =
+            socketRemaining < totalRemaining ? socketRemaining : totalRemaining;
+        final socket = await task.socket.timeout(socketTimeout);
+        return ConnectionTask.fromSocket<Socket>(
+          Future<Socket>.value(socket),
+          socket.destroy,
+        );
+      } catch (error) {
+        task?.cancel();
+        lastError = error;
+      }
+    }
+    throw SocketException(
+      'Worker source-port range exhausted for ${uri.host}: $lastError',
+    );
+  }
 }

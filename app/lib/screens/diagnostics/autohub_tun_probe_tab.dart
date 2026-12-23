@@ -129,10 +129,16 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
       ));
       return;
     }
-    if (probeRunId == null || runtime.stage6WorkerPorts.isEmpty ||
-        runtime.stage6WorkerSelectorTags.isEmpty) {
+    if (probeRunId == null) {
       setState(() => _status = getLocalText.s(
         "The isolated probe core is not active. Start the six-stage pipeline to run Stage 6.",
+      ));
+      return;
+    }
+    if (runtime.stage6WorkerSourcePortRanges.isEmpty ||
+        runtime.stage6WorkerSelectorTags.isEmpty) {
+      setState(() => _status = getLocalText.s(
+        "Stage 6 requires VPN mode with an Android TUN inbound. Switch from proxy-only mode and retry.",
       ));
       return;
     }
@@ -142,7 +148,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
       _currentIndex = 0;
       _total = candidates.length;
       _status = getLocalText.s(
-        "Starting Stage 6 with up to 10 independent worker proxies for %d passed nodes…",
+        "Starting Stage 6 through one VPN/TUN with up to 10 concurrent workers for %d passed nodes…",
         candidates.length,
       );
       _results.clear();
@@ -150,11 +156,10 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
 
     try {
       final results = await _runner.run(
+        home: widget.homeController,
         probeRunId: probeRunId,
         handoffRunId: handoffRunId,
         candidateTags: candidates,
-        workerPorts: runtime.stage6WorkerPorts,
-        workerSelectorTags: runtime.stage6WorkerSelectorTags,
         onProgress: (tag, index, total) {
           if (!mounted) return;
           setState(() {
@@ -246,7 +251,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
             ),
             const SizedBox(height: 8),
             Text(
-              getLocalText.s("This stage accepts only nodes that passed all five upstream gates. One isolated sing-box core runs up to 10 workers; each worker has its own selector and loopback proxy inbound, so tasks do not switch the live VPN selector."),
+              getLocalText.s("This stage accepts only nodes that passed all five upstream gates. One Android VPNService/TUN and one sing-box core run up to 10 concurrent workers. Each worker uses its own selector and source-port range, so its TCP traffic is routed to its candidate without switching the visible VPN node."),
             ),
             const SizedBox(height: 12),
             Text(getLocalText.s("Isolated probe core: %s", getLocalText.s(AutoHubCandidateRuntime.instance.hasActiveProbe ? "Active" : "Stopped"))),
@@ -299,7 +304,7 @@ class _AutoHubTunProbeTabState extends State<AutoHubTunProbeTab> {
               ),
             const SizedBox(height: 8),
             Text(
-              getLocalText.s("Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and proxy route until its current download finishes."),
+              getLocalText.s("Stage 6 uses only the completed Stage 1–5 handoff. Each worker keeps its own selector and source-port route until its current download finishes."),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

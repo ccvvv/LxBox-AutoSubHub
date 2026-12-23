@@ -8,6 +8,7 @@ import '../../services/autohub_subscription_source_repository.dart';
 import '../../services/autohub_candidate_runtime.dart';
 import '../../services/autohub_probe_handoff.dart';
 import '../../services/autohub_tun_stage_runner.dart';
+import '../../services/autohub_phone_receipt_service.dart';
 import '../../services/l10n/locale_controller.dart';
 
 /// Runs AutoSubHub stages 1–6 against the selected candidate subscriptions.
@@ -44,18 +45,65 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   final TextEditingController _sourceUrl = TextEditingController();
   List<AutoHubSubscriptionSource> _sources = [];
   final Set<String> _selectedSourceIds = {};
+  final AutoHubPhoneReceiptService _receiptService = AutoHubPhoneReceiptService();
+  final TextEditingController _receiptToken = TextEditingController();
+  bool _receiptPending = false;
+  bool _receiptUploading = false;
+  String _receiptStatus = '';
 
   @override
   void initState() {
     super.initState();
     _load();
     _loadSources();
+    _loadPendingReceipt();
   }
 
   @override
   void dispose() {
     _sourceUrl.dispose();
+    _receiptToken.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadPendingReceipt() async {
+    final pending = await _receiptService.hasPendingReceipt();
+    if (!mounted) return;
+    setState(() {
+      _receiptPending = pending;
+      _receiptStatus = pending
+          ? getLocalText.s("A complete receipt is saved locally and ready for manual upload.")
+          : '';
+    });
+  }
+
+  Future<void> _uploadReceipt() async {
+    if (_receiptUploading) return;
+    final token = _receiptToken.text.trim();
+    if (token.isEmpty) {
+      setState(() => _receiptStatus = getLocalText.s("Enter a GitHub fine-grained token with Contents read/write access to ccvvv/AutoSubHub."));
+      return;
+    }
+    setState(() {
+      _receiptUploading = true;
+      _receiptStatus = getLocalText.s("Uploading and verifying the complete receipt bundle…");
+    });
+    try {
+      await _receiptService.uploadPendingReceipt(token);
+      if (mounted) {
+        _receiptToken.clear();
+        setState(() {
+          _receiptPending = false;
+          _receiptStatus = getLocalText.s("Remote receipt files verified. Backend finalization has been triggered.");
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _receiptStatus = getLocalText.s("Receipt upload failed; the local bundle was retained for retry: %s", error));
+      }
+    } finally {
+      if (mounted) setState(() => _receiptUploading = false);
+    }
   }
 
   Future<void> _loadSources() async {
@@ -105,9 +153,8 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
 
   Future<void> _run() async {
     final initialState = widget.homeController.state;
-    // Stages 1–6 all use the same isolated probe core. Stage 6 assigns each
-    // worker a private selector and loopback proxy inbound; it never switches
-    // the user's live VPN selector or starts another Android VPN.
+    // Stages 1–5 use the isolated probe core. Stage 6 temporarily installs
+    // the same candidate snapshot into the real Android VPNService/TUN core.
     final group = initialState.selectedGroup ?? 'autohub-candidate-pool';
 
     setState(() {
@@ -147,16 +194,20 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
                 batchTotal,
               ));
             }
-            return probe.runId;
+            return AutoHubCandidateRuntime.instance.activeProbeRunId;
           }
 
+          final currentProbeRunId =
+              AutoHubCandidateRuntime.instance.activeProbeRunId;
+          if (currentProbeRunId == null) {
+            throw StateError('The isolated candidate probe was not restarted for this batch.');
+          }
           final handoffRunId = AutoHubProbeHandoff.instance.runId;
           final stage6Results = await _tunRunner.run(
-            probeRunId: probe.runId,
+            home: widget.homeController,
+            probeRunId: currentProbeRunId,
             handoffRunId: handoffRunId,
             candidateTags: probe.tags,
-            workerPorts: probe.workerPorts,
-            workerSelectorTags: probe.workerSelectorTags,
             onProgress: (tag, index, total) {
               if (!mounted) return;
               setState(() {
@@ -194,7 +245,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
               setState(() {
                 _activeTag = tag;
                 _status = getLocalText.s(
-                  "Stage 6 · Worker %d · %s · %d / %d bytes · %s",
+                  "Stage 6 · TUN worker %d · %s · %d / %d bytes · %s",
                   worker + 1,
                   tag,
                   bytes,
@@ -216,9 +267,9 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             ));
           }
 
-          // The probe core and immutable candidate snapshot stay alive between
-          // 1000-node batches. The next batch reuses the same worker selectors.
-          return probe.runId;
+          // Stage 6 restores the original VPN, then restarts the same
+          // immutable candidate snapshot for the next 1000-node batch.
+          return AutoHubCandidateRuntime.instance.activeProbeRunId;
         },
         onStageProgress: (stage, completed, stagePassed, failed, total) {
           if (!mounted) return;
@@ -255,6 +306,33 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         },
       );
       await AutoHubCandidateRuntime.instance.stopProbe();
+      final selectedSources = _sources
+          .where((source) => _selectedSourceIds.contains(source.id))
+          .toList(growable: false);
+      if (selectedSources.length == 1 &&
+          selectedSources.single.url == AutoHubPhoneReceiptService.candidateUrl) {
+        try {
+          final exactCandidateYaml = await _sourceRepository.readCachedBody(selectedSources.single.id);
+          await _receiptService.buildPendingReceipt(
+            sourceUrl: selectedSources.single.url,
+            sourceBody: exactCandidateYaml,
+            preTunResults: results,
+            tunResults: _tunResults,
+          );
+          if (mounted) {
+            setState(() {
+              _receiptPending = true;
+              _receiptStatus = getLocalText.s("Complete receipt validated and saved locally. Enter your GitHub token below to upload it.");
+            });
+          }
+        } catch (error) {
+          if (mounted) {
+            setState(() => _receiptStatus = getLocalText.s("Receipt was not created because candidate snapshot validation failed: %s", error));
+          }
+        }
+      } else if (mounted) {
+        setState(() => _receiptStatus = getLocalText.s("Receipt upload requires exactly one selected source: the official AutoSubHub candidate snapshot. Other source results cannot be consumed by the backend."));
+      }
       if (mounted) {
         final preTunPassed = results.where((result) => result['passed_pre_tun'] == true).length;
         final tunPassed = _tunResults.where((result) => result['passed_tun'] == true).length;
@@ -339,7 +417,7 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(
-          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → Stage 6 worker download. Stage 6 uses up to 10 independent loopback proxy workers in the isolated sing-box core; it does not request VPN permission or switch the live VPN selector. Results stay on this phone; no receipt upload or subscription modification."),
+          getLocalText.s("Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results are saved locally first; a complete validated receipt can be manually uploaded to AutoSubHub. Upload does not directly modify subscriptions."),
         ),
         const SizedBox(height: 12),
         Text(getLocalText.s("VPN: %s", getLocalText.s(state.tunnelUp ? "Connected" : "Disconnected"))),
@@ -402,9 +480,35 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           icon: const Icon(Icons.play_arrow),
           label: Text(_running ? getLocalText.s("Testing…") : getLocalText.s("Start automatic stages 1–6")),
         ),
+        const SizedBox(height: 12),
+        Text(getLocalText.s("Phone receipt upload"), style: Theme.of(context).textTheme.titleSmall),
+        Text(getLocalText.s("The app saves both the Stage 1–5 checkpoint receipt and the complete Stage 1–6 final receipt locally. They are uploaded together manually; the GitHub token is used only for this upload and is not saved.")),
+        Text(getLocalText.s("To create a backend-consumable receipt, add and select only this official candidate source:")),
+        SelectableText(AutoHubPhoneReceiptService.candidateUrl),
+        if (_receiptPending) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _receiptToken,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: getLocalText.s("GitHub fine-grained token"),
+              hintText: getLocalText.s("Contents: read and write"),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _running || _receiptUploading ? null : _uploadReceipt,
+            icon: const Icon(Icons.cloud_upload_outlined),
+            label: Text(_receiptUploading ? getLocalText.s("Uploading…") : getLocalText.s("Upload complete receipt")),
+          ),
+        ],
+        if (_receiptStatus.isNotEmpty) Text(_receiptStatus),
         if (_tunResults.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(getLocalText.s("Stage 6 worker results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
+          Text(getLocalText.s("Stage 6 real VPN/TUN results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
           for (final result in _tunResults)
             ListTile(
               dense: true,

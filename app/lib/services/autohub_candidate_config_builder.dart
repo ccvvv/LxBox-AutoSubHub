@@ -9,9 +9,9 @@ import 'autohub_subscription_source_repository.dart';
 /// Builds a diagnostic-only sing-box config from selected external sources.
 ///
 /// Candidate nodes remain isolated from the user's persisted subscriptions.
-/// The probe config adds one independent selector and loopback mixed inbound
-/// per Stage 6 worker; inbound-specific route rules prevent cross-worker
-/// selector interference.
+/// The probe config retains its no-TUN loopback setup for stages 1–5. The
+/// Stage 6 config keeps one real TUN inbound and adds one selector per worker;
+/// source-port routing pins each worker's TCP sockets to its own selector.
 class AutoHubCandidateConfigBuilder {
   AutoHubCandidateConfigBuilder({
     required SubscriptionController subscriptions,
@@ -23,6 +23,10 @@ class AutoHubCandidateConfigBuilder {
   final AutoHubSubscriptionSourceRepository _repository;
 
   static const int maxStage6Workers = 10;
+  // Keep all worker ranges below Android/Linux's usual ephemeral range
+  // (32768+) and above LxBox's common local proxy inbound ports.
+  static const int stage6SourcePortBase = 2768;
+  static const int stage6SourcePortsPerWorker = 3000;
 
   Future<AutoHubCandidateConfig> build({
     required List<String> sourceIds,
@@ -151,19 +155,91 @@ class AutoHubCandidateConfigBuilder {
       throw const FormatException('Probe config has no route rules list.');
     }
     // Worker-specific rules must precede the subscription's catch-all/final
-    // routing rules. Each inbound is pinned to exactly one worker selector.
+    // routing rules. Each probe inbound is pinned to its own selector.
     rules.insertAll(0, workerRules);
     decoded['inbounds'] = workerInbounds;
+
+    // Build the live Stage 6 config separately: preserve the normal TUN
+    // inbound(s), then route each worker's TCP source-port block to a private
+    // selector. This is one VPNService/TUN, not one tunnel per worker.
+    final tunDecoded = jsonDecode(built.configJson);
+    if (tunDecoded is! Map<String, dynamic>) {
+      throw const FormatException('Live candidate config is not a JSON object.');
+    }
+    final tunInbounds = tunDecoded['inbounds'];
+    if (tunInbounds is! List) {
+      throw const FormatException('Live candidate config has no inbounds list.');
+    }
+    final tunInboundTags = tunInbounds
+        .whereType<Map>()
+        .where((inbound) => inbound['type'] == 'tun')
+        .map((inbound) => inbound['tag']?.toString() ?? '')
+        .where((tag) => tag.isNotEmpty)
+        .toList(growable: false);
+    final tunSelectorTags = <String>[];
+    final workerSourcePortRanges = <String>[];
+    var tunStage6ConfigJson = '';
+    if (tunInboundTags.isNotEmpty) {
+      final tunOutbounds = tunDecoded['outbounds'];
+      if (tunOutbounds is! List) {
+        throw const FormatException('Live candidate config has no outbound list.');
+      }
+      final tunExistingTags = tunOutbounds
+          .whereType<Map>()
+          .map((outbound) => outbound['tag']?.toString() ?? '')
+          .where((tag) => tag.isNotEmpty)
+          .toSet();
+      final tunWorkerRules = <Map<String, dynamic>>[];
+      for (var worker = 0; worker < workerCount; worker++) {
+        final selectorTag = _uniqueTag(
+          'ah_stage6_tun_selector_$worker',
+          tunExistingTags,
+        );
+        final start = stage6SourcePortBase +
+            worker * stage6SourcePortsPerWorker;
+        final end = start + stage6SourcePortsPerWorker - 1;
+        final sourcePortRange = '$start:$end';
+        tunSelectorTags.add(selectorTag);
+        workerSourcePortRanges.add(sourcePortRange);
+        tunOutbounds.add({
+          'type': 'selector',
+          'tag': selectorTag,
+          'outbounds': candidateTags,
+          'default': candidateTags.first,
+        });
+        tunWorkerRules.add({
+          'inbound': tunInboundTags,
+          'package_name': ['com.leadaxe.lxbox'],
+          'network': ['tcp'],
+          'source_port_range': [sourcePortRange],
+          'action': 'route',
+          'outbound': selectorTag,
+        });
+      }
+      final tunRoute = tunDecoded['route'];
+      if (tunRoute is! Map<String, dynamic>) {
+        throw const FormatException('Live candidate config has no route object.');
+      }
+      final tunRules = tunRoute['rules'];
+      if (tunRules is! List) {
+        throw const FormatException('Live candidate config has no route rules list.');
+      }
+      tunRules.insertAll(0, tunWorkerRules);
+      tunStage6ConfigJson = jsonEncode(tunDecoded);
+    }
 
     return AutoHubCandidateConfig(
       configJson: built.configJson,
       probeConfigJson: jsonEncode(decoded),
+      tunStage6ConfigJson: tunStage6ConfigJson,
       candidateTags: candidateTags,
       sourceNodeCounts: Map.unmodifiable(sourceNodeCounts),
       configMarker: candidateTags.first,
       workerPorts: List.unmodifiable(ports),
       workerSelectorTags: List.unmodifiable(selectorTags),
       workerInboundTags: List.unmodifiable(inboundTags),
+      tunWorkerSelectorTags: List.unmodifiable(tunSelectorTags),
+      workerSourcePortRanges: List.unmodifiable(workerSourcePortRanges),
     );
   }
 
@@ -200,20 +276,26 @@ class AutoHubCandidateConfig {
   const AutoHubCandidateConfig({
     required this.configJson,
     required this.probeConfigJson,
+    required this.tunStage6ConfigJson,
     required this.candidateTags,
     required this.sourceNodeCounts,
     required this.configMarker,
     required this.workerPorts,
     required this.workerSelectorTags,
     required this.workerInboundTags,
+    required this.tunWorkerSelectorTags,
+    required this.workerSourcePortRanges,
   });
 
   final String configJson;
   final String probeConfigJson;
+  final String tunStage6ConfigJson;
   final List<String> candidateTags;
   final Map<String, int> sourceNodeCounts;
   final String configMarker;
   final List<int> workerPorts;
   final List<String> workerSelectorTags;
   final List<String> workerInboundTags;
+  final List<String> tunWorkerSelectorTags;
+  final List<String> workerSourcePortRanges;
 }
