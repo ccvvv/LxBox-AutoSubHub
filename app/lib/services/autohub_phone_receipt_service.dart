@@ -326,9 +326,45 @@ class AutoHubPhoneReceiptService {
       return Map<String, dynamic>.from(decoded);
     }
 
+    Future<Map<String, dynamic>?> requestOptional(
+      String method,
+      String path,
+    ) async {
+      try {
+        return await requestJson(method, path);
+      } on StateError catch (error) {
+        if (error.toString().contains('HTTP 404')) return null;
+        rethrow;
+      }
+    }
+
     String? confirmedCommit;
     for (var attempt = 0; attempt < 3; attempt++) {
       final ref = await requestJson('GET', '/git/ref/heads/$_branch');
+      // The backend consumes one latest receipt at a time. Never overwrite a
+      // previous bundle until its SHA-256 processing ledger exists.
+      final existingLatest = await requestOptional(
+        'GET',
+        '/contents/receipts/latest.json?ref=$_branch',
+      );
+      if (existingLatest != null) {
+        final rawLatest = await _client.get(Uri.parse(
+          'https://raw.githubusercontent.com/ccvvv/AutoSubHub/$_branch/receipts/latest.json',
+        )).timeout(const Duration(seconds: 30));
+        if (rawLatest.statusCode != HttpStatus.ok) {
+          throw StateError('Could not verify the existing pending receipt before upload.');
+        }
+        final previousReceiptSha = sha256.convert(rawLatest.bodyBytes).toString();
+        final processed = await requestOptional(
+          'GET',
+          '/contents/receipts/processed/$previousReceiptSha.json?ref=published-subscriptions',
+        );
+        if (processed == null) {
+          throw StateError(
+            'A previous phone receipt is still awaiting backend consumption. Wait for it to be processed before uploading another receipt.',
+          );
+        }
+      }
       final head = (ref['object'] as Map?)?['sha']?.toString();
       if (head == null || !RegExp(r'^[0-9a-f]{40}$').hasMatch(head)) {
         throw StateError('The receipt branch does not have a valid Git head.');
