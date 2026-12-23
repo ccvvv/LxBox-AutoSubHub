@@ -123,9 +123,10 @@ class AutoHubPhoneReceiptService {
       }
       tagsByName[name] = tag;
     }
-    if (!nodeIdsByName.keys.toSet().containsAll(tagsByName.keys)) {
+    if (tagsByName.length != nodeIdsByName.length ||
+        !tagsByName.keys.toSet().containsAll(nodeIdsByName.keys)) {
       throw StateError(
-        'An imported candidate tag cannot be mapped to the published manifest; no receipt was saved.',
+        'LxBox did not import every node in the published snapshot. Upload is blocked to avoid pruning untested nodes.',
       );
     }
 
@@ -137,11 +138,11 @@ class AutoHubPhoneReceiptService {
     };
     final receiptResults = <Map<String, dynamic>>[];
     for (final entry in nodeIdsByName.entries) {
-      final tag = tagsByName[entry.key];
-      final pre = tag == null ? null : preByTag[tag];
-      final tun = tag == null ? null : tunByTag[tag];
-      final prePassed = pre?['passed_pre_tun'] == true;
-      final tcpStatus = pre?['tcp_status']?.toString() ?? 'not_run';
+      final tag = tagsByName[entry.key]!;
+      final pre = preByTag[tag]!;
+      final tun = tunByTag[tag];
+      final prePassed = pre['passed_pre_tun'] == true;
+      final tcpStatus = pre['tcp_status']?.toString() ?? 'not_run';
       final tcpPassed = const {'connected', 'not_applicable', 'inconclusive'}
           .contains(tcpStatus);
       final tunPassed = tun?['passed_tun'] == true;
@@ -150,16 +151,11 @@ class AutoHubPhoneReceiptService {
       final speed = (tun?['speed_bps'] as num?)?.toInt() ?? 0;
       final passed = prePassed && tunPassed && bytes == _downloadBytes &&
           elapsed > 0 && speed >= 512 * 1024;
-      final status = tag == null
-          ? 'test_error'
-          : (passed
-              ? 'passed'
-              : (tun != null && bytes == _downloadBytes && speed < 512 * 1024
-                  ? 'speed_rejected'
-                  : 'failed'));
-      final importError = tag == null
-          ? 'Candidate could not be imported by LxBox; retained as test_error and excluded from the final subscription.'
-          : '';
+      final status = passed
+          ? 'passed'
+          : (tun != null && bytes == _downloadBytes && speed < 512 * 1024
+              ? 'speed_rejected'
+              : 'failed');
 
       receiptResults.add({
         'node_id': entry.value,
@@ -169,12 +165,10 @@ class AutoHubPhoneReceiptService {
         'download_elapsed_ms': elapsed,
         'passed_pre_tun': prePassed,
         'passed_tun': tunPassed,
-        'failed_stage': tag == null
-            ? 'import'
-            : (pre?['stage']?.toString() ?? (tun == null ? 'pre_tun' : 'stage6')),
-        'error': importError.isNotEmpty
-            ? importError
-            : (tun?['error']?.toString() ?? pre?['detail']?.toString() ?? ''),
+        'failed_stage': pre['stage']?.toString() ??
+            (tun == null ? 'pre_tun' : 'stage6'),
+        'error': tun?['error']?.toString() ??
+            pre['detail']?.toString() ?? '',
         'download_check': {
           'status': tunPassed ? 'passed' : 'failed',
           'downloaded_bytes': bytes,
@@ -184,25 +178,24 @@ class AutoHubPhoneReceiptService {
           'endpoint': _downloadUrl,
         },
         'stages': {
-          'import': {'status': tag == null ? 'test_error' : 'passed'},
           'tcp': {
             'status': tcpPassed ? 'passed' : 'failed',
             'tcp_status': tcpStatus,
           },
           'singbox_proxy': {
-            'status': pre?['proxy_passed'] == true ? 'passed' : 'failed',
+            'status': pre['proxy_passed'] == true ? 'passed' : 'failed',
           },
           'applications': {
-            'status': pre?['applications_passed'] == true ? 'passed' : 'failed',
+            'status': pre['applications_passed'] == true ? 'passed' : 'failed',
           },
           'streaming': {
-            'status': pre?['streaming_passed'] == true ? 'passed' : 'failed',
+            'status': pre['streaming_passed'] == true ? 'passed' : 'failed',
           },
           'proxy_download': {
-            'status': pre?['download_passed'] == true ? 'passed' : 'failed',
-            'downloaded_bytes': pre?['bytes'] ?? 0,
-            'elapsed_ms': pre?['elapsed_ms'] ?? 0,
-            'speed_bps': pre?['speed_bps'] ?? 0,
+            'status': pre['download_passed'] == true ? 'passed' : 'failed',
+            'downloaded_bytes': pre['bytes'] ?? 0,
+            'elapsed_ms': pre['elapsed_ms'] ?? 0,
+            'speed_bps': pre['speed_bps'] ?? 0,
           },
           'stage6_tun': {
             'status': tunPassed ? 'passed' : 'failed',
