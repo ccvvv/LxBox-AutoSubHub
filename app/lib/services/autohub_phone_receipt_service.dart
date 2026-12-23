@@ -95,7 +95,8 @@ class AutoHubPhoneReceiptService {
     }
 
     final sourceId = sha256.convert(utf8.encode(candidateUrl)).toString();
-    final tagPrefix = 'ah_${sourceId.substring(0, 12)}_';
+    // TagResolver.displayTag inserts one separator space after tagPrefix.
+    final tagPrefix = 'ah_${sourceId.substring(0, 12)}_ ';
     final nodeIdsByName = <String, String>{};
     for (final raw in manifest['nodes'] as List) {
       if (raw is! Map) {
