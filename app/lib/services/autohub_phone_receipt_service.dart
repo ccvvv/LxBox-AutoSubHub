@@ -122,32 +122,10 @@ class AutoHubPhoneReceiptService {
       }
       tagsByName[name] = tag;
     }
-    if (tagsByName.length != nodeIdsByName.length ||
-        !tagsByName.keys.toSet().containsAll(nodeIdsByName.keys)) {
+    if (!nodeIdsByName.keys.toSet().containsAll(tagsByName.keys)) {
       throw StateError(
-        'The tested candidate set is incomplete or differs from the published manifest; no receipt was saved.',
+        'An imported candidate tag cannot be mapped to the published manifest; no receipt was saved.',
       );
-    }
-
-    final commitResponse = await _client.get(Uri.parse(
-      '$_apiRoot/commits?path=candidate/subscription.yaml&sha=published-subscriptions&per_page=1',
-    ), headers: const {'Accept': 'application/vnd.github+json'}).timeout(
-      const Duration(seconds: 30),
-    );
-    if (commitResponse.statusCode != HttpStatus.ok) {
-      throw StateError(
-        'Could not identify the published candidate commit: HTTP ${commitResponse.statusCode}.',
-      );
-    }
-    final commits = jsonDecode(commitResponse.body);
-    if (commits is! List || commits.isEmpty ||
-        commits.first is! Map ||
-        (commits.first as Map)['sha'] is! String) {
-      throw StateError('GitHub did not return a candidate snapshot commit.');
-    }
-    final candidateCommit = (commits.first as Map)['sha'] as String;
-    if (!RegExp(r'^[0-9a-f]{40}$').hasMatch(candidateCommit)) {
-      throw StateError('Published candidate commit SHA is invalid.');
     }
 
     final preByTag = <String, Map<String, dynamic>>{
@@ -158,21 +136,26 @@ class AutoHubPhoneReceiptService {
     };
     final receiptResults = <Map<String, dynamic>>[];
     for (final entry in nodeIdsByName.entries) {
-      final tag = tagsByName[entry.key]!;
-      final pre = preByTag[tag]!;
-      final tun = tunByTag[tag];
-      final prePassed = pre['passed_pre_tun'] == true;
+      final tag = tagsByName[entry.key];
+      final pre = tag == null ? null : preByTag[tag];
+      final tun = tag == null ? null : tunByTag[tag];
+      final prePassed = pre?['passed_pre_tun'] == true;
       final tunPassed = tun?['passed_tun'] == true;
       final bytes = (tun?['bytes'] as num?)?.toInt() ?? 0;
       final elapsed = (tun?['elapsed_ms'] as num?)?.toInt() ?? 0;
       final speed = (tun?['speed_bps'] as num?)?.toInt() ?? 0;
       final passed = prePassed && tunPassed && bytes == _downloadBytes &&
           elapsed > 0 && speed >= 512 * 1024;
-      final status = passed
-          ? 'passed'
-          : (tun != null && bytes == _downloadBytes && speed < 512 * 1024
-              ? 'speed_rejected'
-              : 'failed');
+      final status = tag == null
+          ? 'test_error'
+          : (passed
+              ? 'passed'
+              : (tun != null && bytes == _downloadBytes && speed < 512 * 1024
+                  ? 'speed_rejected'
+                  : 'failed'));
+      final importError = tag == null
+          ? 'Candidate could not be imported by LxBox; retained as test_error and excluded from the final subscription.'
+          : '';
 
       receiptResults.add({
         'node_id': entry.value,
@@ -182,10 +165,12 @@ class AutoHubPhoneReceiptService {
         'download_elapsed_ms': elapsed,
         'passed_pre_tun': prePassed,
         'passed_tun': tunPassed,
-        'failed_stage': pre['stage']?.toString() ??
-            (tun == null ? 'pre_tun' : 'stage6'),
-        'error': tun?['error']?.toString() ??
-            pre['detail']?.toString() ?? '',
+        'failed_stage': tag == null
+            ? 'import'
+            : (pre?['stage']?.toString() ?? (tun == null ? 'pre_tun' : 'stage6')),
+        'error': importError.isNotEmpty
+            ? importError
+            : (tun?['error']?.toString() ?? pre?['detail']?.toString() ?? ''),
         'download_check': {
           'status': tunPassed ? 'passed' : 'failed',
           'downloaded_bytes': bytes,
@@ -195,24 +180,25 @@ class AutoHubPhoneReceiptService {
           'endpoint': _downloadUrl,
         },
         'stages': {
+          'import': {'status': tag == null ? 'test_error' : 'passed'},
           'tcp': {
-            'status': pre['tcp_passed'] == true ? 'passed' : 'failed',
-            'tcp_status': pre['tcp_status']?.toString() ?? 'unknown',
+            'status': pre?['tcp_passed'] == true ? 'passed' : 'failed',
+            'tcp_status': pre?['tcp_status']?.toString() ?? 'not_run',
           },
           'singbox_proxy': {
-            'status': pre['proxy_passed'] == true ? 'passed' : 'failed',
+            'status': pre?['proxy_passed'] == true ? 'passed' : 'failed',
           },
           'applications': {
-            'status': pre['applications_passed'] == true ? 'passed' : 'failed',
+            'status': pre?['applications_passed'] == true ? 'passed' : 'failed',
           },
           'streaming': {
-            'status': pre['streaming_passed'] == true ? 'passed' : 'failed',
+            'status': pre?['streaming_passed'] == true ? 'passed' : 'failed',
           },
           'proxy_download': {
-            'status': pre['download_passed'] == true ? 'passed' : 'failed',
-            'downloaded_bytes': pre['bytes'] ?? 0,
-            'elapsed_ms': pre['elapsed_ms'] ?? 0,
-            'speed_bps': pre['speed_bps'] ?? 0,
+            'status': pre?['download_passed'] == true ? 'passed' : 'failed',
+            'downloaded_bytes': pre?['bytes'] ?? 0,
+            'elapsed_ms': pre?['elapsed_ms'] ?? 0,
+            'speed_bps': pre?['speed_bps'] ?? 0,
           },
           'stage6_tun': {
             'status': tunPassed ? 'passed' : 'failed',
