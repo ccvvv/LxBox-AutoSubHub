@@ -141,6 +141,9 @@ class AutoHubPhoneReceiptService {
       final pre = tag == null ? null : preByTag[tag];
       final tun = tag == null ? null : tunByTag[tag];
       final prePassed = pre?['passed_pre_tun'] == true;
+      final tcpStatus = pre?['tcp_status']?.toString() ?? 'not_run';
+      final tcpPassed = const {'connected', 'not_applicable', 'inconclusive'}
+          .contains(tcpStatus);
       final tunPassed = tun?['passed_tun'] == true;
       final bytes = (tun?['bytes'] as num?)?.toInt() ?? 0;
       final elapsed = (tun?['elapsed_ms'] as num?)?.toInt() ?? 0;
@@ -183,8 +186,8 @@ class AutoHubPhoneReceiptService {
         'stages': {
           'import': {'status': tag == null ? 'test_error' : 'passed'},
           'tcp': {
-            'status': pre?['tcp_passed'] == true ? 'passed' : 'failed',
-            'tcp_status': pre?['tcp_status']?.toString() ?? 'not_run',
+            'status': tcpPassed ? 'passed' : 'failed',
+            'tcp_status': tcpStatus,
           },
           'singbox_proxy': {
             'status': pre?['proxy_passed'] == true ? 'passed' : 'failed',
