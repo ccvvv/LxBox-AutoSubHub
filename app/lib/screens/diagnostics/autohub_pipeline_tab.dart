@@ -8,6 +8,7 @@ import '../../services/autohub_subscription_source_repository.dart';
 import '../../services/autohub_candidate_runtime.dart';
 import '../../services/autohub_probe_handoff.dart';
 import '../../services/autohub_tun_stage_runner.dart';
+import '../../services/autohub_phone_receipt_service.dart';
 import '../../services/l10n/locale_controller.dart';
 
 /// Runs AutoSubHub stages 1–6 against the selected candidate subscriptions.
@@ -44,18 +45,65 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
   final TextEditingController _sourceUrl = TextEditingController();
   List<AutoHubSubscriptionSource> _sources = [];
   final Set<String> _selectedSourceIds = {};
+  final AutoHubPhoneReceiptService _receiptService = AutoHubPhoneReceiptService();
+  final TextEditingController _receiptToken = TextEditingController();
+  bool _receiptPending = false;
+  bool _receiptUploading = false;
+  String _receiptStatus = '';
 
   @override
   void initState() {
     super.initState();
     _load();
     _loadSources();
+    _loadPendingReceipt();
   }
 
   @override
   void dispose() {
     _sourceUrl.dispose();
+    _receiptToken.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadPendingReceipt() async {
+    final pending = await _receiptService.hasPendingReceipt();
+    if (!mounted) return;
+    setState(() {
+      _receiptPending = pending;
+      _receiptStatus = pending
+          ? getLocalText.s("A complete receipt is saved locally and ready for manual upload.")
+          : '';
+    });
+  }
+
+  Future<void> _uploadReceipt() async {
+    if (_receiptUploading) return;
+    final token = _receiptToken.text.trim();
+    if (token.isEmpty) {
+      setState(() => _receiptStatus = getLocalText.s("Enter a GitHub fine-grained token with Contents read/write access to ccvvv/AutoSubHub."));
+      return;
+    }
+    setState(() {
+      _receiptUploading = true;
+      _receiptStatus = getLocalText.s("Uploading and verifying the complete receipt bundle…");
+    });
+    try {
+      await _receiptService.uploadPendingReceipt(token);
+      if (mounted) {
+        _receiptToken.clear();
+        setState(() {
+          _receiptPending = false;
+          _receiptStatus = getLocalText.s("Remote receipt files verified. Backend finalization has been triggered.");
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _receiptStatus = getLocalText.s("Receipt upload failed; the local bundle was retained for retry: %s", error));
+      }
+    } finally {
+      if (mounted) setState(() => _receiptUploading = false);
+    }
   }
 
   Future<void> _loadSources() async {
@@ -258,6 +306,33 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
         },
       );
       await AutoHubCandidateRuntime.instance.stopProbe();
+      final selectedSources = _sources
+          .where((source) => _selectedSourceIds.contains(source.id))
+          .toList(growable: false);
+      if (selectedSources.length == 1 &&
+          selectedSources.single.url == AutoHubPhoneReceiptService.candidateUrl) {
+        try {
+          final exactCandidateYaml = await _sourceRepository.readCachedBody(selectedSources.single.id);
+          await _receiptService.buildPendingReceipt(
+            sourceUrl: selectedSources.single.url,
+            sourceBody: exactCandidateYaml,
+            preTunResults: results,
+            tunResults: _tunResults,
+          );
+          if (mounted) {
+            setState(() {
+              _receiptPending = true;
+              _receiptStatus = getLocalText.s("Complete receipt validated and saved locally. Enter your GitHub token below to upload it.");
+            });
+          }
+        } catch (error) {
+          if (mounted) {
+            setState(() => _receiptStatus = getLocalText.s("Receipt was not created because candidate snapshot validation failed: %s", error));
+          }
+        }
+      } else if (mounted) {
+        setState(() => _receiptStatus = getLocalText.s("Receipt upload requires exactly one selected source: the official AutoSubHub candidate snapshot. Other source results cannot be consumed by the backend."));
+      }
       if (mounted) {
         final preTunPassed = results.where((result) => result['passed_pre_tun'] == true).length;
         final tunPassed = _tunResults.where((result) => result['passed_tun'] == true).length;
@@ -405,6 +480,30 @@ class _AutoHubPipelineTabState extends State<AutoHubPipelineTab> {
           icon: const Icon(Icons.play_arrow),
           label: Text(_running ? getLocalText.s("Testing…") : getLocalText.s("Start automatic stages 1–6")),
         ),
+        const SizedBox(height: 12),
+        Text(getLocalText.s("Phone receipt upload"), style: Theme.of(context).textTheme.titleSmall),
+        Text(getLocalText.s("The app first validates and saves the complete six-stage receipt locally. Upload is manual; the GitHub token is used only for this upload and is not saved.")),
+        if (_receiptPending) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _receiptToken,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: getLocalText.s("GitHub fine-grained token"),
+              hintText: getLocalText.s("Contents: read and write"),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _running || _receiptUploading ? null : _uploadReceipt,
+            icon: const Icon(Icons.cloud_upload_outlined),
+            label: Text(_receiptUploading ? getLocalText.s("Uploading…") : getLocalText.s("Upload complete receipt")),
+          ),
+        ],
+        if (_receiptStatus.isNotEmpty) Text(_receiptStatus),
         if (_tunResults.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(getLocalText.s("Stage 6 real VPN/TUN results: %d / %d passed", _tunResults.where((e) => e['passed_tun'] == true).length, _tunResults.length), style: Theme.of(context).textTheme.titleSmall),
