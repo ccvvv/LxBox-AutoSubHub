@@ -8776,5 +8776,53 @@
   },
   "This stage accepts only nodes that passed all five upstream gates. One Android VPNService/TUN and one sing-box core run up to 10 concurrent workers. Each worker uses its own selector and source-port range, so its TCP traffic is routed to its candidate without switching the visible VPN node.": {
     "value": "Этот этап принимает только узлы, прошедшие все пять предыдущих проверок. Один Android VPNService/TUN и одно ядро sing-box запускают до 10 параллельных исполнителей. У каждого свой селектор и диапазон исходных портов, поэтому TCP-трафик направляется через соответствующий узел без переключения видимого VPN-узла."
+  },
+  "A complete receipt is saved locally and ready for manual upload.": {
+    "value": "Полный отчёт сохранён на устройстве и готов к ручной отправке."
+  },
+  "Automatic six-stage screening: TCP → Sing-box → applications → streaming → proxy download → real VPN/TUN download. Stage 6 uses one Android VPNService/TUN and one sing-box core with up to 10 concurrent workers. Each worker has an independent selector and source-port range, so its TCP traffic is routed to its own candidate without switching the visible VPN node. Each result verifies egress before and after a complete 5 MiB download, with a 10-second hard deadline and a 512 KiB/s minimum. The original VPN config and selected node are restored after each 1000-node batch. Results are saved locally first; a complete validated receipt can be manually uploaded to AutoSubHub. Upload does not directly modify subscriptions.": {
+    "value": "Автоматическая проверка в шесть этапов: TCP → Sing-box → приложения → потоковые сервисы → загрузка через прокси → реальная загрузка через VPN/TUN. На этапе 6 используется один Android VPNService/TUN и одно ядро sing-box с максимум 10 параллельными исполнителями. У каждого исполнителя свой селектор и диапазон исходных портов; его TCP-трафик направляется через соответствующий узел без переключения видимого VPN-узла. Для каждого результата проверяется IP выхода до и после полной загрузки 5 МиБ; жёсткий лимит — 10 секунд, минимум — 512 КиБ/с. После каждой партии из 1000 узлов восстанавливаются исходная конфигурация VPN и выбранный узел. Результаты сначала сохраняются на устройстве; полный проверенный отчёт можно отправить в AutoSubHub вручную. Сама отправка не изменяет подписки."
+  },
+  "Complete receipt validated and saved locally. Enter your GitHub token below to upload it.": {
+    "value": "Полный отчёт проверен и сохранён на устройстве. Введите GitHub-токен ниже, чтобы отправить его."
+  },
+  "Contents: read and write": {
+    "value": "Contents: чтение и запись"
+  },
+  "Enter a GitHub fine-grained token with Contents read/write access to ccvvv/AutoSubHub.": {
+    "value": "Введите GitHub Fine-grained Token с правами чтения и записи Contents для ccvvv/AutoSubHub."
+  },
+  "GitHub fine-grained token": {
+    "value": "GitHub Fine-grained Token"
+  },
+  "Phone receipt upload": {
+    "value": "Отправка отчёта с телефона"
+  },
+  "Receipt upload failed; the local bundle was retained for retry: %s": {
+    "value": "Не удалось отправить отчёт; локальный пакет сохранён для повторной попытки: %s"
+  },
+  "Receipt upload requires exactly one selected source: the official AutoSubHub candidate snapshot. Other source results cannot be consumed by the backend.": {
+    "value": "Для отправки отчёта должен быть выбран ровно один источник — официальный снимок кандидатов AutoSubHub. Результаты других источников сервер обработать не сможет."
+  },
+  "Receipt was not created because candidate snapshot validation failed: %s": {
+    "value": "Отчёт не создан: проверка снимка кандидатов не пройдена: %s"
+  },
+  "Remote receipt files verified. Backend finalization has been triggered.": {
+    "value": "Файлы отчёта на сервере проверены. Запущена заключительная обработка."
+  },
+  "The app saves both the Stage 1–5 checkpoint receipt and the complete Stage 1–6 final receipt locally. They are uploaded together manually; the GitHub token is used only for this upload and is not saved.": {
+    "value": "Приложение сохраняет на устройстве промежуточный отчёт этапов 1–5 и полный итоговый отчёт этапов 1–6. Они отправляются вместе вручную; GitHub-токен используется только для отправки и не сохраняется."
+  },
+  "To create a backend-consumable receipt, add and select only this official candidate source:": {
+    "value": "Чтобы создать отчёт, который сможет обработать сервер, добавьте и выберите только этот официальный источник кандидатов:"
+  },
+  "Upload complete receipt": {
+    "value": "Отправить полный отчёт"
+  },
+  "Uploading and verifying the complete receipt bundle…": {
+    "value": "Отправка и проверка полного пакета отчёта…"
+  },
+  "Uploading…": {
+    "value": "Отправка…"
   }
 }
