@@ -8431,5 +8431,50 @@
   },
   "This stage accepts only nodes that passed all five upstream gates. One Android VPNService/TUN and one sing-box core run up to 10 concurrent workers. Each worker uses its own selector and source-port range, so its TCP traffic is routed to its candidate without switching the visible VPN node.": {
     "value": "本阶段只接收通过前五个阶段全部门槛的节点。一个 Android VPNService/TUN 和一个 sing-box 核心最多同时运行 10 个 worker。每个 worker 使用独立 selector 和源端口范围，将 TCP 流量路由到自己的候选节点，不切换界面上当前 VPN 节点。"
+  },
+  "Results are saved locally first; a complete validated receipt can be manually uploaded to AutoSubHub. Upload does not directly modify subscriptions.": {
+    "value": "结果会先保存在本机；完整回执验证通过后可手动上传到 AutoSubHub。上传本身不会直接修改订阅。"
+  },
+  "Phone receipt upload": {
+    "value": "手机回执上传"
+  },
+  "The app first validates and saves the complete six-stage receipt locally. Upload is manual; the GitHub token is used only for this upload and is not saved.": {
+    "value": "应用先验证并在本机保存六阶段完整回执，再由你手动上传。GitHub Token 仅用于本次上传，不会保存。"
+  },
+  "A complete receipt is saved locally and ready for manual upload.": {
+    "value": "完整回执已保存在本机，可以手动上传。"
+  },
+  "Enter a GitHub fine-grained token with Contents read/write access to ccvvv/AutoSubHub.": {
+    "value": "请输入对 ccvvv/AutoSubHub 具有 Contents 读写权限的 GitHub Fine-grained Token。"
+  },
+  "Uploading and verifying the complete receipt bundle…": {
+    "value": "正在上传并验证完整回执文件包…"
+  },
+  "Remote receipt files verified. Backend finalization has been triggered.": {
+    "value": "远端回执文件已验证，后端最终处理工作流已触发。"
+  },
+  "Receipt upload failed; the local bundle was retained for retry: %s": {
+    "value": "回执上传失败；本机文件包已保留，可重试：%s"
+  },
+  "Complete receipt validated and saved locally. Enter your GitHub token below to upload it.": {
+    "value": "完整回执已验证并保存在本机。请在下方输入 GitHub Token 上传。"
+  },
+  "Receipt was not created because candidate snapshot validation failed: %s": {
+    "value": "候选快照验证未通过，未生成回执：%s"
+  },
+  "Receipt upload requires exactly one selected source: the official AutoSubHub candidate snapshot. Other source results cannot be consumed by the backend.": {
+    "value": "上传回执时必须只选择一个来源：AutoSubHub 官方候选快照。其他来源的测试结果无法被后端消费。"
+  },
+  "GitHub fine-grained token": {
+    "value": "GitHub Fine-grained Token"
+  },
+  "Contents: read and write": {
+    "value": "Contents：读写权限"
+  },
+  "Uploading…": {
+    "value": "正在上传…"
+  },
+  "Upload complete receipt": {
+    "value": "上传完整回执"
   }
 }
