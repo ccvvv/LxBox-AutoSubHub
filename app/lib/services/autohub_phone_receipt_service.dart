@@ -14,8 +14,6 @@ import 'package:path_provider/path_provider.dart';
 class AutoHubPhoneReceiptService {
   static const String candidateUrl =
       'https://raw.githubusercontent.com/ccvvv/AutoSubHub/published-subscriptions/candidate/subscription.yaml';
-  static const String manifestUrl =
-      'https://raw.githubusercontent.com/ccvvv/AutoSubHub/published-subscriptions/candidate/manifest.json';
   static const String _apiRoot = 'https://api.github.com/repos/ccvvv/AutoSubHub';
   static const String _branch = 'probe-receipts';
   static const int _downloadBytes = 5 * 1024 * 1024;
@@ -52,12 +50,38 @@ class AutoHubPhoneReceiptService {
 
     final candidateBytes = utf8.encode(sourceBody);
     final candidateHash = sha256.convert(candidateBytes).toString();
+
+    // Pin the manifest to the exact commit that last changed the candidate
+    // YAML, preventing a moving-branch race between snapshot and manifest.
+    final commitResponse = await _client.get(Uri.parse(
+      '$_apiRoot/commits?path=candidate/subscription.yaml&sha=published-subscriptions&per_page=1',
+    ), headers: const {'Accept': 'application/vnd.github+json'}).timeout(
+      const Duration(seconds: 30),
+    );
+    if (commitResponse.statusCode != HttpStatus.ok) {
+      throw StateError(
+        'Could not identify the published candidate commit: HTTP ${commitResponse.statusCode}.',
+      );
+    }
+    final commits = jsonDecode(commitResponse.body);
+    if (commits is! List || commits.isEmpty ||
+        commits.first is! Map ||
+        (commits.first as Map)['sha'] is! String) {
+      throw StateError('GitHub did not return a candidate snapshot commit.');
+    }
+    final candidateCommit = (commits.first as Map)['sha'] as String;
+    if (!RegExp(r'^[0-9a-f]{40}$').hasMatch(candidateCommit)) {
+      throw StateError('Published candidate commit SHA is invalid.');
+    }
+
     final manifestResponse = await _client
-        .get(Uri.parse(manifestUrl))
+        .get(Uri.parse(
+          'https://raw.githubusercontent.com/ccvvv/AutoSubHub/$candidateCommit/candidate/manifest.json',
+        ))
         .timeout(const Duration(seconds: 30));
     if (manifestResponse.statusCode != HttpStatus.ok) {
       throw StateError(
-        'Could not fetch the candidate manifest: HTTP ${manifestResponse.statusCode}.',
+        'Could not fetch the pinned candidate manifest: HTTP ${manifestResponse.statusCode}.',
       );
     }
     final manifestBody = utf8.decode(manifestResponse.bodyBytes);
